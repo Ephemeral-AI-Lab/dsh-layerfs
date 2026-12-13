@@ -25,6 +25,7 @@ import {
   dismissExport, exportLabel, lastFolder, percentOf, revealExport, running, startExport, stopExport, stoppable, suggestedName, useExport, useExports,
   type ProjectExport,
 } from './model.ts'
+import { ProgressBar } from '../ui/ProgressBar.tsx'
 import css from './Export.module.css'
 
 const errorText = (e: unknown): string => String((e as { message?: string })?.message ?? e)
@@ -33,6 +34,8 @@ const join = (folder: string, name: string) => `${folder.replace(/\/+$/, '')}/${
 
 /** The phase in words. */
 function phaseText(job: ProjectExport, t: Translate): string {
+  // its copy still waits its turn on this computer (4 long tasks at once; one per Store)
+  if (job.waiting && job.phase !== 'stopping') return 'store' in job.waiting ? t('export_waitStore', { store: job.waiting.store }) : t('export_waitLane', { count: job.waiting.running })
   switch (job.phase) {
     case 'queued': return t('export_queued')
     case 'prepare': return t('export_prepare')
@@ -44,26 +47,32 @@ function phaseText(job: ProjectExport, t: Translate): string {
 }
 
 /** Seconds left from the copy rate seen so far, or null while it is too early to tell. */
-function useSecondsLeft(job: ProjectExport): number | null {
+/** m:ss (h:mm:ss past an hour). */
+const clock = (ms: number): string => {
+  const s = Math.max(0, Math.round(ms / 1000))
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60
+  const two = (n: number) => String(n).padStart(2, '0')
+  return h ? `${h}:${two(m)}:${two(r)}` : `${m}:${two(r)}`
+}
+
+/** The copy's speed (bytes a second since it began copying) and the time it has left; null until two seconds in. */
+function usePace(job: ProjectExport): { rate: number, left: number | null } | null {
   const first = useRef<{ at: number, done: number } | null>(null)
   if (job.phase !== 'export' || job.done === null) { if (job.phase !== 'export') first.current = null; return null }
   const now = Date.now()
   if (!first.current) first.current = { at: now, done: job.done }
   const elapsed = (now - first.current.at) / 1000
   const copied = job.done - first.current.done
-  if (elapsed < 2 || copied <= 0 || job.total === null) return null
-  return Math.max(1, Math.ceil((job.total - job.done) / (copied / elapsed)))
+  if (elapsed < 2 || copied <= 0) return null
+  const rate = copied / elapsed
+  return { rate, left: job.total === null ? null : Math.max(1000, ((job.total - job.done) / rate) * 1000) }
 }
 
 function Bar({ job }: { job: ProjectExport }): ReactNode {
-  const percent = percentOf(job)
+  // still waiting its turn: a still, empty bar
+  const percent = job.waiting ? 0 : percentOf(job)
   const indeterminate = percent === null && running(job) && job.phase !== 'stopping'
-  return (
-    <span className={css.bar} data-indeterminate={indeterminate || undefined} data-muted={job.phase === 'stopping' || undefined}
-      role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent ?? undefined}>
-      <span style={indeterminate ? undefined : { ['--lfs-fill' as string]: (percent ?? 0) / 100 }} />
-    </span>
-  )
+  return <ProgressBar percent={percent} sweep={indeterminate} muted={job.phase === 'stopping'} label={exportLabel(job)} />
 }
 
 /** Stop: ends the export from here (the host stops it for every view). */
@@ -93,7 +102,7 @@ export function ExportProgress({ api, job, t, onAgain, onChangeFolder, onClose }
   onClose?: (() => void) | undefined
 }): ReactNode {
   const percent = percentOf(job)
-  const left = useSecondsLeft(job)
+  const pace = usePace(job)
   const [revealError, setRevealError] = useState<string | null>(null)
   const reveal = (
     <Button variant="outline" size="sm" icon={<IconFolderOpenOutlineRegular size={14} />}
@@ -105,11 +114,11 @@ export function ExportProgress({ api, job, t, onAgain, onChangeFolder, onClose }
     const copied = job.done !== null && job.total !== null && job.phase !== 'prepare' && job.phase !== 'queued'
     return (
       <div className={css.progress} data-export-phase={job.phase}>
-        <div className={css.progressHead}><span>{phaseText(job, t)}</span><span className={css.num}>{job.phase === 'export' && percent !== null ? `${percent}%` : ''}</span></div>
+        <div className={css.progressHead}><span>{phaseText(job, t)}</span><span className={css.num}>{job.phase === 'export' && !job.waiting && percent !== null ? `${percent}%` : ''}</span></div>
         <Bar job={job} />
         <div className={css.progressFoot}>
           <span className={css.sub} title={job.destination}>
-            {copied ? `${t('export_bytes', { done: bytes(job.done), total: bytes(job.total) })}${left !== null ? ` · ${t('export_left', { n: left })}` : ''}` : job.destination}
+            {copied ? [t('export_bytes', { done: bytes(job.done), total: bytes(job.total) }), pace ? t('export_rate', { rate: bytes(pace.rate) }) : null, pace?.left != null ? t('export_left', { time: clock(pace.left) }) : null].filter(Boolean).join(' · ') : job.destination}
           </span>
           <StopButton api={api} job={job} t={t} />
         </div>
@@ -123,7 +132,7 @@ export function ExportProgress({ api, job, t, onAgain, onChangeFolder, onClose }
         <div className={css.outcome}>
           <IconCheckCircleFillRegular size={16} className={css.ok} />
           <span className={css.cardBody}>
-            <span>{job.files === 1 ? t('export_doneOne', { size: bytes(job.total) }) : t('export_done', { files: (job.files ?? 0).toLocaleString(), size: bytes(job.total) })}</span>
+            <span>{job.files === 1 ? t('export_doneOne', { size: bytes(job.total), time: clock((job.endedAt ?? job.updatedAt) - job.startedAt) }) : t('export_done', { files: (job.files ?? 0).toLocaleString(), size: bytes(job.total), time: clock((job.endedAt ?? job.updatedAt) - job.startedAt) })}</span>
             <span className={css.mono} title={job.destination}>{job.destination}</span>
           </span>
         </div>
@@ -281,20 +290,26 @@ function current(jobs: readonly ProjectExport[]): ProjectExport | null {
  * warning (its message; a click dismisses it). Otherwise `children` (the size).
  */
 export function ExportCell({ api, t, project, children }: { api: LayerfsApi, t: Translate, project: string, children: ReactNode }): ReactNode {
-  const job = current(useExports(api, project))
-  if (job && running(job)) {
-    const percent = percentOf(job)
-    return (
-      <span className={css.cell} data-export-cell={job.phase} title={`${t('export_of', { branch: job.branch, commit: shortId(job.commit) })} · ${phaseText(job, t)}`}>
-        <span className={css.cellBar}><Bar job={job} /></span>
-        <span className={css.num}>{job.phase === 'export' && percent !== null ? `${percent}%` : job.phase === 'finalize' ? t('export_finalizeShort') : job.phase === 'stopping' ? t('export_stoppingShort') : '…'}</span>
-        <button type="button" className={css.iconButton} data-placeholder={stoppable(job) ? undefined : ''} disabled={!stoppable(job)}
-          aria-label={t('export_stopTitle', { branch: exportLabel(job) })} title={t('export_stopTitle', { branch: exportLabel(job) })}
-          onClick={(e) => { e.stopPropagation(); void stopExport(api, job.id).catch(() => {}) }}>
-          <IconStopFillRegular size={12} />
-        </button>
-      </span>
-    )
+  const jobs = useExports(api, project)
+  const job = current(jobs)
+  // every running export of the project, one line each (bar, percent, Stop), oldest first
+  const runs = jobs.filter(running).reverse()
+  if (runs.length) {
+    const line = (job: ProjectExport) => {
+      const percent = percentOf(job)
+      return (
+        <span key={job.id} className={css.cell} data-export-cell={job.phase} data-export-id={job.id} title={`${t('export_of', { branch: job.branch, commit: shortId(job.commit) })} · ${phaseText(job, t)}`}>
+          <span className={css.cellBar}><Bar job={job} /></span>
+          <span className={css.num}>{job.phase === 'stopping' ? t('export_stoppingShort') : job.waiting ? t('export_waitingShort') : job.phase === 'export' && percent !== null ? `${percent}%` : job.phase === 'finalize' ? t('export_finalizeShort') : '…'}</span>
+          <button type="button" className={css.iconButton} data-placeholder={stoppable(job) ? undefined : ''} disabled={!stoppable(job)}
+            aria-label={t('export_stopTitle', { branch: exportLabel(job) })} title={t('export_stopTitle', { branch: exportLabel(job) })}
+            onClick={(e) => { e.stopPropagation(); void stopExport(api, job.id).catch(() => {}) }}>
+            <IconStopFillRegular size={12} />
+          </button>
+        </span>
+      )
+    }
+    return runs.length === 1 ? line(runs[0]!) : <span className={css.cellStack}>{runs.map(line)}</span>
   }
   if (job?.phase === 'done' || job?.phase === 'failed') {
     const done = job.phase === 'done'
@@ -314,7 +329,7 @@ export function ExportCell({ api, t, project, children }: { api: LayerfsApi, t: 
 
 function Ring({ job }: { job: ProjectExport }): ReactNode {
   const r = 6, c = 2 * Math.PI * r
-  const percent = percentOf(job)
+  const percent = job.waiting ? 0 : percentOf(job)
   const spin = percent === null && job.phase !== 'stopping'
   const filled = spin ? 0.25 : (percent ?? 0) / 100
   return (
@@ -344,7 +359,7 @@ export function ExportChip({ api, t, project }: { api: LayerfsApi, t: Translate,
       <span className={css.chip} data-export-chip={job.phase} title={`${t('export_of', { branch: job.branch, commit: shortId(job.commit) })} → ${job.destination}`}>
         <Ring job={job} />
         <span className={css.chipName}>{name}</span>
-        <span className={css.num}>{job.phase === 'export' && percent !== null ? `${percent}%` : phaseText(job, t)}</span>
+        <span className={css.num}>{job.phase === 'export' && !job.waiting && percent !== null ? `${percent}%` : phaseText(job, t)}</span>
         <button type="button" className={css.iconButton} data-placeholder={stoppable(job) ? undefined : ''} disabled={!stoppable(job)}
           aria-label={t('export_stopTitle', { branch: exportLabel(job) })} title={t('export_stopTitle', { branch: exportLabel(job) })}
           onClick={() => void stopExport(api, job.id).catch(() => {})}>

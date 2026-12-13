@@ -32,16 +32,16 @@ export function countedSessions<S extends { state?: string }>(sessions: readonly
 /**
  * The newest `updatedAt` among a project's sessions, or null. A draft
  * (countedSessions) is no session yet: it neither moves the project up nor
- * dates its Updated, as it is not counted in its Activity (the row, its first
- * paint and its Peek all agree).
+ * dates its Updated, as it is not counted in its Activity (the row and its first
+ * paint agree).
  */
 export function lastSessionOf(sessions: readonly { state?: string, updatedAt?: number | null }[] | null | undefined): number | null {
   const counted = sessions ? countedSessions(sessions) : []
   return counted.length ? Math.max(...counted.map((x) => x.updatedAt || 0)) || null : null
 }
 
-/** `GET /api/projects/<key>/size`: the raw size of main's files (null: not read), `complete` false past the walk's budget. */
-export interface ProjectSize { project: string, bytes: number | null, complete: boolean }
+/** `GET /api/projects/<key>/size`: the packed bytes the project holds in its Store (null: not read), `estimate` when its Store holds other projects too. */
+export interface ProjectSize { project: string, bytes: number | null, estimate: boolean }
 
 /** The `useQuery` cache key a project card keeps its size under (`store/project`). */
 export const sizeCacheKey = (key: string): string => `project-size:${key}`

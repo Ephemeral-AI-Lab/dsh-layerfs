@@ -35,7 +35,7 @@ The bar has three widths:
 | | Transfers | ***store* · *doing*** (one) or **{n} transfers**, with a progress bar, while moves or upgrades run | Press → that Store's page (one job), or a menu of them (several) | — (the jobs Center already tracks) | Hidden when nothing is running |
 | | Page search | **Search projects and Stores**, on Home's Projects tab only | Type → only matching projects; **/** focuses, **Esc** clears | — (filters rows already read) | **No project matches “{q}”** with **Clear search** |
 | 5 | **Jump to** | A field with **⌘K** (**Ctrl+K**); on a phone the address pill | Press it or use the shortcut → **Jump to a session, project, Store, machine or Sandbox**. With an empty query from the address pill it starts with **Path above** (each ancestor of this page, the nearest first, so the first hit goes up one level) and **Beside this page** (the current page's siblings), then Projects, Stores, Machines, Sandboxes and Sessions. A Sandbox opens its machine's Workspaces tab; session hits show the title and ID and open the conversation. **↑ ↓ to move · Enter to open · Esc to close** | — (searches what Center already read, and this browser's sessions) | **Nothing matches “{q}”**. At most 60 hits. The shortcut is off while a dialog is open |
-| 6 | **+ Add** | **New session**, **New project**, **Import a folder**, **New Sandbox**, **New Store**, **Connect a database**, **New machine** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `sandbox create`. New project: `store create`, `project init`, `store move` | An item that cannot run here stays in the menu, off, with the reason as its tip |
+| 6 | **+ Add** | **New project**, **Import a folder**, **New Sandbox**, **New Store**, **Connect a database**, **New machine** | Opens that dialog | `store create` · `store connect`, `store get` · `machine create` · `sandbox create`. New project: `store create`, `project init`, `store move` | An item that cannot run here stays in the menu, off, with the reason as its tip |
 | 7 | ⋯ **More** | Three dots, on every page but Home (on a phone, on Home too) | Press → **Logs** (`LayerFS › Logs`, [Logs](logs.md)), **Settings** ([Set up LayerFS](entry-points.md#set-up-layerfs)), **Refresh** where the page has one; on a phone also **Forward** and any running transfer | Settings: `home get` (read); Refresh: the page's own reads | **Refresh** is off while the page reads |
 
 ![The More menu on a project page](img/home-more-menu.png)
@@ -123,8 +123,7 @@ disabled actions keep their reason in reach: an `ExplainedButton` (and a menu it
 shows its reason in a tooltip on hover or keyboard focus.
 
 - **Buttons:** a Store page's **Add project**; a machine's Stores tab **Move a Store here** /
-  **Add Store**; a machine Peek's **Add Store**; Home's **New machine**; a Store Peek's
-  **Compact** while a job runs.
+  **Add Store**; Home's **New machine**.
 - **Menu items:** the Store menu's **Move to…**, **Pull to this computer**, **Upgrade** and
   **Compact**; the machine menu's **Remove** (a built-in machine, an unreadable record, or an
   action still running); the Add menu's items that cannot run here.
@@ -153,14 +152,15 @@ or a dark ink per lane colour, so a tag stays readable whatever colour its famil
 ## File views
 
 A project's saved files, read-only, either at a Branch's newest save or at a saved id.
-They appear on the [Project page's Files tab](project.md#files) and as a project
-session's [Files tab](conversation.md#files), where they open on the session's Branch.
+They appear on the [Project page's Files tab](project.md#files) and as the
+[Files tab](conversation.md#files) of a session bound to the project, where they open on the
+Branch the session last wrote.
 Files are read from LayerFS, never from a Sandbox, so work that hasn't been committed
 doesn't show here.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Branch picker | The Branch shown. `main` is under **Published** and the others under **Branches**, each with its head's short id. Session Branches read **Session `<id>`** (· **restore `<n>`**). Internal `dsh.project.*` / `dsh.session.*` Branches are hidden. | Pick a Branch → the tree and open files are read again at its head. **Load more branches** → the next 100 | `branch list`, `branch get main` (read; the host keeps the Branch list for a few seconds) | While the list loads, a Branch opened by name shows its tree right away |
+| Branch picker | The Branch shown. `main` is under **Published** and the others under **Branches**, each with its head's short id. A `dsh.<id>` Branch of a session from before binding by use reads **Session `<id>`** (· **restore `<n>`**). Internal `dsh.project.*` / `dsh.session.*` Branches are hidden. | Pick a Branch → the tree and open files are read again at its head. **Load more branches** → the next 100 | `branch list`, `branch get main` (read; the host keeps the Branch list for a few seconds) | While the list loads, a Branch opened by name shows its tree right away |
 | Saved line | **Saved `<id>`**: the version on screen | **Show latest** (after **Open at this commit**) → back to the Branch head | — | |
 | **Find in opened folders** | Filters the entries already read | Type to filter. **Escape** clears | — | **No file in the opened folders matches.** |
 | Folder tree | Folders first, then files, by name. A folder is read when you open it. Keyboard: arrows, Home/End, type-ahead, Enter | Open a folder. Open a file in a tab | `file list` at the saved id (read; 1000 per page) | **Reading…**, **Empty folder**, **This folder could not be read**, **Show more entries** |
@@ -183,8 +183,8 @@ each other Branch has its own lane above or below, and each checkpoint is one le
 the order it was saved. Each Branch family has its own colour. Rings mark merges, dashed
 lines mark publishes to main, and a hollow Branch tag marks a Branch that never reached main
 (it keeps its colour). The tree appears on the
-[Project page's History tab](project.md#history) and as a project session's
-[History tab](conversation.md#history). Zoom, selection and folded Branches are kept per
+[Project page's History tab](project.md#history) and as the
+[History tab](conversation.md#history) of a session bound to the project. Zoom, selection and folded Branches are kept per
 project while DSH stays open.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
@@ -215,26 +215,18 @@ How the tree loads, so you know what you're looking at while it fills in:
 
 ## Store card
 
-A Store is shown as one row on Home › Stores and, when you press the row, as its
-[Peek](#peek). (The old Store card is gone; its parts live in the row, the Peek and the Store
+A Store is shown as one row on Home › Stores; pressing the row opens its
+[Store page](store.md). (The old Store card is gone; its parts live in the row and the Store
 page's head.) A machine's Stores tab only lists its Stores by name, projects and size, and
-leads to the Store page ([Store › Machine › Stores tab](store.md#machine--stores-tab)).
+leads to the Store page ([Store › Machine › Stores tab](store.md#machine--stores-tab)). The
+rows are pictured on [Home › Stores](home.md#stores).
 
-![A SQLite Store's row and Peek, numbered](img/store-card.png)
+| Component | What it shows | Interaction → result | LayerFS call | States |
+|---|---|---|---|---|
+| Row | Glyph and name, **Projects**, **Machine** (its machine, which opens it) and **Size**; a PostgreSQL row shows the attached machines and the database name (**Copy address**) instead | Press or **Enter** → the [Store page](store.md); the name → the same; ⋯ → the [Store menu](#store-menu) with **Open** first | `GET /api/storage`: `store list`, `project list`, `store get` per PostgreSQL Store (read) | A job line while a move, compaction or upgrade runs ([Job card](#job-card)); **Start** beside a stopped machine; **Broken · …** with its fix |
 
-| # | Component | What it shows | Interaction → result | LayerFS call | States |
-|---|---|---|---|---|---|
-| 1 | Row | Glyph and name, **Projects**, **Machine** (its machine, which opens it) and **Size**; a PostgreSQL row shows the attached machines and the database name (**Copy address**) instead | Press → its Peek; the name → the [Store page](store.md); ⋯ → the [Store menu](#store-menu) with **Open** first | `GET /api/storage`: `store list`, `project list`, `store get` per PostgreSQL Store (read) | Shaded while its Peek is open. A job line while a move, compaction or upgrade runs ([Job card](#job-card)); **Start** beside a stopped machine; **Broken · …** with its fix |
-| 2 | Peek | Name, state chip, machine and kind; **Projects**, **Size**, **Lives on**; **Details** (**Machine**, **Format** with **Upgrade** beside an older format LayerFS can upgrade, **Sandboxes**, **Created**); its **Projects**, each with its size | Press a project → its page; **Machine** → its page; **×** or **Esc** closes | projects `GET /api/stores/:id/projects` (read, while open) | **Size unknown**; a size that may be out of date reads **last read** *when* |
-| 3 | **Add** | Beside the Peek's **Projects** list | → [the project dialog](entry-points.md#project-dialog) for this Store | `project init` | — |
-| 4 | **Add project** | The Peek's main action | the same | `project init` | Off with the reason while the Store is not Ready |
-| 5 | **Compact** | Beside it | → **Compact *store*?** ([Confirm dialog](#confirm-dialog)) → a job | `store get`, `store compact` | Off with the reason while a job runs |
-| 6 | **Open** | At the Peek's foot | → the Store page | — | — |
-
-A PostgreSQL Store's Peek has **Projects** and **Machines** figures, its address and whether
-this computer reaches it, its **Projects** (**+ Add**) and **Machines** (each one's reach and
-fix, **×** to detach, **+ Attach**), and **Check**, **Attach machine** and **Open**
-(see [Home › Stores](home.md#stores)).
+Adding a project, **Compact**, **Check**, **Upgrade**, and attaching or detaching machines are
+on the Store page ([Store](store.md)), not on the row.
 
 ## Store menu
 
@@ -298,7 +290,7 @@ Used by:
 - PostgreSQL **Disconnect…** (`store disconnect`).
 - **Compact…** (plain, `store compact`).
 - Project **Delete** (typed name, `project delete`).
-- **Delete Sandbox *name*?** from **Delete Sandbox…** in a Sandbox heading's ⋯ on a [Workspaces tab](sandbox.md#delete-sandbox) (a machine's or a project's), a Sandbox row's ⋯ in a machine's Peek or on a Store's Machines tab, and the Move dialog: **Will be lost** (each Workspace's uncommitted changes with their file count, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs or after a refusal (`sandbox remove` / `sandbox remove --force`).
+- **Delete Sandbox *name*?** from **Delete Sandbox…** in a Sandbox heading's ⋯ on a [Workspaces tab](sandbox.md#delete-sandbox) (a machine's or a project's), a Sandbox row's ⋯ on a Store's Machines tab, and the Move dialog: **Will be lost** (each Workspace's uncommitted changes with their file count, a running command that will be interrupted, or **No uncommitted changes; nothing will be lost**) and **Not affected** (committed work on its Branches, **Frees *size* of disk space**). The name is asked for only when something would be lost or the changes could not be read; **Also unmount Workspaces and stop running commands** shows when a command runs or after a refusal (`sandbox remove` / `sandbox remove --force`).
 - **Stop *machine*?** from every Stop button and menu item (plain, `machine stop`).
 - Logs **Reset…** (`logs.reset`).
 - Fix chains that remove data (typed name).
@@ -324,9 +316,9 @@ less, gets the touch layout on top of it: 44 px targets, 16 px text in fields so
 not zoom, no text under 12 px, and rows that wrap instead of overflowing. The touch layout
 only changes sizes and arrangement; what a control does is the same in both. Some places
 rearrange more: the [nav bar](#nav-bar) at 834 and 640 px, Home's project list (cards on a
-phone, with the page search on its own row), the head card (its status line under its tools on
-a phone), and the [Peek](#peek), which becomes a full-height sheet below 768 px. When you check
-a change to one of these pages, look at both.
+phone, each opening its page, with the page search on its own row) and the head card (its
+status line under its tools on a phone). When you check a change to one of these pages, look
+at both.
 
 ## Fix buttons
 
@@ -358,7 +350,7 @@ fix instead. If a fix is itself refused, its refusal shows without a further fix
 ## Machine menu
 
 The ⋯ on each row of the [Machines board](machine.md#machines-board) (**More for *name***,
-shown while the pointer is on the row) and on each machine in a machine Peek. Every power item
+shown while the pointer is on the row). Every power item
 is protected against stray clicks: a press that lands just after the item changed under your
 pointer does nothing. The machine page's head has its own menu, **Machine actions**:
 **Diagnose**, **View machine log**, **Start with this build**, **Force stop**, **Update
@@ -378,42 +370,11 @@ The row menu, below, has the same actions plus **Open** and the power items:
 | **Update settings** | Docker machines only | **Update *name* settings** (Docker socket: Automatic or a socket it found) → **Save** | `machine update docker --docker <socket>` (empty means Automatic) | |
 | **Remove** (red, set apart) | | **Remove *name* and its disk?** If the machine still holds Sandboxes or Stores, it lists them, asks you to **Type *name* to confirm**, then shows **Remove everything** | `sandbox remove --force` for each Sandbox, `store remove` for each Store, then `machine remove` | Built-in machines: off with **Built in · can’t be removed**, unless LayerFS's own fix is to remove the record. Also off for a record that can't be read (**LayerFS can’t read its record · run diagnostics first**), and while an action runs |
 
-## Peek
-
-One item's summary, in a panel over the right edge of the page. Pressing a row on Home's
-Projects, Stores or Machines tab opens the row's Peek; the page under it keeps its width. It
-opens 480 px wide; drag its left edge to make it wider (up to all but 160 px of the page) or
-narrower (down to 360 px), or focus the edge and use **← →**; double-click the edge to go back
-to 480 px. The width is kept for every page and the next visit. Only one is open at a time:
-pressing another row shows that one; on Home it stays open, showing the same item, when you
-switch tabs (the new tab opens nothing by itself; pressing one of its rows moves the Peek
-there) and when you leave Home for a page and come back; pressing the same row again, **×** or
-**Esc** closes it, and **↑ ↓** move to the next row. On a window under 768 px wide it is a
-full-height sheet over the page. It reads nothing of its own beyond what its rows already
-read, except a project's sessions and a Store's projects.
-
-| Part | What it shows | Interaction → result |
-|---|---|---|
-| Head | The item's icon tile, name and state chip, one line under it (its Store, machine or address), **×** | **×** closes |
-| Edge | A short grip on the left edge (hidden on a phone) | Drag → wider or narrower; **← →** when focused; double-click → 480 px |
-| Details | Label and value lines, different for each kind, from what the row already read (a line with nothing to say is left out): a project's **Store**, **Machine**, **Updated**, **Created**; a SQLite Store's **Machine**, **Format** (with **Upgrade** beside an older format LayerFS can upgrade), **Sandboxes** (how many use it), **Created**; a PostgreSQL Store's address and whether this computer reaches it; a machine's cores and memory, **Sandboxes run as**, **Image**, **Tool**, **LayerFS**, **PostgreSQL Sandboxes** | Press a linked value (a Store or machine) → its page |
-| Tiles | Figures in one row; a thin bar under a share (disk, memory) | — |
-| Note | Why the item needs you, in its tone: a stopped machine with **Start**, a machine that needs you with **Run diagnostics**, a failed host check with **Edit connection** | its one action |
-| Lists | A titled list with its count and its add verb (**+ New**, **+ Add**, **+ Attach**, **Add Store**, **New Sandbox**) | a row opens what it names |
-| Actions | The main action filled, the others outlined, **Open** at the end | as named; **Open** → the item's page |
-
-| Item | Tiles | Lists | Actions |
-|---|---|---|---|
-| Project | **Commits**, **Branches**, **Files**, **Size** | **Latest commit**; **Sessions** (each opens in DSH; **+ New**), **Workspaces** (each opens its machine's Workspaces tab on it) | **New session**, **Export**, **Open** |
-| SQLite Store | **Projects**, **Size**, **Lives on** | **Projects** (**+ Add**) | **Add project**, **Compact**, **Open** |
-| PostgreSQL Store | **Projects**, **Machines** | **Projects** (**+ Add**), **Machines** (reach, its fix, **×** detach; **+ Attach**) | **Check**, **Attach machine**, **Open** |
-| Machine | **Memory**, **Disk**, **Stores**, **Sandboxes** | **Stores** (**Add Store**), **Sandboxes** (**New Sandbox**) with the Workspaces mounted in each, every row with its ⋯ | **Start** / **Stop**, **New Sandbox**, **Open** |
-
 ## Terminal pane
 
 One mounted Workspace as a pane: its head, then **Terminal** · **Changes** · **Files**. It
 fills the right of a machine's [Workspaces tab](sandbox.md#workspaces), a project's
-[Workspaces tab](project.md#workspaces) and a project session's
+[Workspaces tab](project.md#workspaces) and a bound session's
 [Workspaces tab](conversation.md#workspaces); [Sandbox](sandbox.md#workspaces) describes it in full. The
 terminal is not a live shell: each command is a separate call, and its output shows when the
 command ends. While a command runs, the transcript is read again every 1.5 s.
@@ -422,13 +383,13 @@ command ends. While a command runs, the transcript is read again every 1.5 s.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Head | Name, Branch chip, **n changed** while it has uncommitted changes | **n changed** → Changes | `sandbox get` (read) | |
+| Head | Name, project, Branch (its History lane colour) and the Commit it sits on | Hover a fact → its words (the Commit: **Branch head**, or that the Branch moved since the mount) | `sandbox get` (read) | The Commit amber with **moved** when the Branch moved |
 | **Commit** | Once there are changes | **Commit *name*** with an optional **Commit message** → **Commit**; the head reports **Committed *id*** or **Nothing to commit** | `workspace commit [--message]` | Off while the Sandbox can't be reached |
 | ⋯ | **Copy path**, **Open on machine page** (not on the machine's own page), **Unmount…** | **Copy path** copies the mount folder; **Unmount…** unmounts at once when it is clean and yours, else asks first ([Sandbox › Unmount dialog](sandbox.md#unmount-dialog)) | `workspace unmount [--discard] [--force]` | **Unmount…** is off while the Sandbox can't be reached |
-| **Terminal** · **Changes** · **Files** | The pane's three views ([Changes](sandbox.md#changes), [Files](sandbox.md#files)) | Switch | — | Terminal is shown each time a Workspace is chosen |
+| **Terminal** · **Changes** · **Files** | The pane's three views ([Changes](sandbox.md#changes), [Files](sandbox.md#files)), the Changes tab with its count | Switch | — | Terminal is shown each time a Workspace is chosen |
 | Transcript | Each command with its time, duration, **exit *n*** / **ok** / **cancelled**, the command and its output, including commands agents and other clients ran here | **Run again** on a command; **Show *n* more lines of output**; **All** / **Agents** / **Mine** once agents ran some | — (the host's command log) | **Run a command; its output appears here** when empty |
 | Prompt | *folder* **$** **Type a command**, with **Keyboard shortcuts** (?) | Enter runs the line; Shift+Enter a new line; ↑/↓ earlier commands; Ctrl+R searches them; Tab completes a path; Ctrl+C cancels a running command or clears the line; Ctrl+L clears the view | `workspace exec` (one command at a time); Ctrl+C: `workspace cancel --exec <id>` | **The Sandbox can't be reached, so commands can't run.** |
-| Status line | **Idle** or the running command, the Workspace's **CPU** and **Memory** while it uses them, and its mount folder (`workspaces/<name>`) | — | `sandbox get` (read) | A command another client started says **Started by another client. It can be cancelled only where it was started.** on hover |
+| Status | **Idle** / **Running** at the prompt's end; what runs, the Workspace's **CPU** and **Memory** are its tooltip | — | `sandbox get` (read) | A command another client started says **Started by another client. It can be cancelled only where it was started.** on hover |
 
 ## Log pane
 

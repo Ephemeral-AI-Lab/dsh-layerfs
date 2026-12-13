@@ -18,7 +18,7 @@
  *                 a project; LayerFS before it: sandbox.create(key, name))
  *   createEnvironment sandbox.create(name, { machine, image, workspaces }),
  *                 after machine.start with `start`, as a job with `background`
- *   closeSandbox  sandbox.remove(name, { force })
+ *   closeSandbox  sandbox.remove(name, { force }), run as a remove job (removeSandbox)
  *   commits       commit.list, newest first, each Commit's changed paths from
  *                 commit.diff against its parent
  *   listDir/file  file.list, file.stat and file.read (pinned with --at)
@@ -39,10 +39,12 @@ import { READ_TIMEOUT_MS } from '../layerfs/cli.ts'
 import { HOST_MACHINE, companionsOf, isHostName, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
 import { Answer, PAGE, cliFeatures, fixOf, invalidateSandbox, keyOf, pages, projectRef, refuse, sandboxObservation, type RouteHost } from './util.ts'
 import { processOf, usageOf, type Usage } from './observed.ts'
-import { SandboxCreates, type Report } from './sandbox-creates.ts'
+import { SandboxCreates, SandboxRemoves, stoppedBefore, type RemoveHooks, type Report } from './sandbox-creates.ts'
 import { HOST_ENVIRONMENT, legacySandbox, unheldWorkspaces, workspaceProjects, workspaceRecords, type WorkspaceRecord } from '../layerfs/sandbox-records.ts'
 import { namedOtherBuild } from '../layerfs/worker-build.ts'
 import type { BackgroundExecs } from './background-execs.ts'
+import { killGroup } from './project-exports.ts'
+import type { JobHooks, JobWait } from './jobs.ts'
 
 export { legacySandbox, workspaceProjects, workspaceRecords }
 
@@ -71,6 +73,31 @@ const MADE_ON_KEPT = 20000
 /** How many of a Branch's newest Commits one `commit list` reads to name the authors of file history and blame rows. */
 const AUTHOR_SEED = 200
 
+/** A project's Size: the packed bytes it holds in its Store; `estimate` when the Store holds other projects too. */
+export interface StoredSize { bytes: number, estimate: boolean }
+
+/**
+ * Each project's Size from its Store's packed bytes (`stored_bytes`, metadata
+ * packs included). A Store's only project holds all of them. With several,
+ * LayerFS counts per project only what its saves packed (the ledger's
+ * `stored`); the rest (Inits, publications, Commits whose chunks were packed
+ * before) is shared out by the raw size of each project's main, evenly when
+ * none is known. Null for every project while the packed bytes are unknown.
+ */
+export function storedSizes(packed: number | null, projects: readonly { name: string, saves: number | null, raw: number | null }[]): Map<string, StoredSize | null> {
+  const out = new Map<string, StoredSize | null>(projects.map((p) => [p.name, null]))
+  if (packed === null || !projects.length) return out
+  if (projects.length === 1) return out.set(projects[0]!.name, { bytes: packed, estimate: false })
+  const saved = projects.reduce((a, p) => a + Math.max(0, p.saves ?? 0), 0)
+  const rest = Math.max(0, packed - saved)
+  const raw = projects.reduce((a, p) => a + Math.max(0, p.raw ?? 0), 0)
+  for (const p of projects) {
+    const weight = raw > 0 ? Math.max(0, p.raw ?? 0) / raw : 1 / projects.length
+    out.set(p.name, { bytes: Math.round(Math.max(0, p.saves ?? 0) + rest * weight), estimate: true })
+  }
+  return out
+}
+
 /** Tagged ids: a Layer's first byte is 0x32. */
 const isLayer = (id: unknown) => typeof id === 'string' && id.startsWith('32')
 /** A full image digest: what the pinned CLI takes as `sandbox.create --image` before Stage 1. */
@@ -87,6 +114,12 @@ export function createPhase(progress: unknown): { phase: 'inspect' | 'lock' | 'e
   if (typeof p.phase !== 'string' || !CREATE_PHASES.has(p.phase)) return null
   const done = byteCount(p.done), total = byteCount(p.total)
   return { phase: p.phase as 'inspect', ...(done !== undefined ? { done } : {}), ...(total !== undefined ? { total } : {}) }
+}
+
+/** A Sandbox a remove may name: any but the built-in host environment. */
+function closable(name: unknown): asserts name is string {
+  if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox to close.')
+  if (name === HOST_ENVIRONMENT) throw Object.assign(refuse(400, 'InvalidInput', 'host is the built-in host environment and is never removed: unmount its Workspaces.'), { fix: 'layerfs workspace list --sandbox host' })
 }
 
 function checkBranch(branch: unknown): asserts branch is string {
@@ -411,18 +444,41 @@ const validate = (branch: unknown, path: unknown) => {
   if (typeof path !== 'string' || !path.startsWith('/') || path.includes('\0') || path.split('/').includes('..')) throw fail('Use an absolute path.')
 }
 
-/** One Init job (Connect's ProjectInitJob). */
+/**
+ * One Init job (Connect's ProjectInitJob). Every change is a `project-init
+ * { job }` event (byte steps at most one per {@link INIT_EVERY_MS}).
+ */
 export interface ProjectInitJob {
   id: string
+  /** `<store>/<project>`. */
   name: string
+  store: string
   source: string | null
   started: number
   ended: number | null
+  /** LayerFS's phase (check, send, install, record), then `done`, `stopped` or `failed`. */
   step: string
+  /** When each phase began, in order (a step's elapsed time; the bar's weights). */
+  phases: { phase: string, at: number }[]
+  /** Bytes copied of the total: only `send` (to a machine's worker) counts them. */
   progress: { phase: string | null, done: number | null, total: number | null } | null
+  /** A Stop was asked: SIGTERM went (or goes, once the CLI is spawned) to its CLI. */
+  stopping?: boolean
+  /** Set while its call waits its turn: behind the host's running long calls (`lane`, how many run at once), or behind another call on its Store. */
+  waiting?: JobWait | null
+  /** Counts the job's updates: a page keeps the copy with the higher one (the POST's answer can arrive after a newer event). */
+  rev?: number
+  outcome: 'succeeded' | 'stopped' | 'failed' | null
+  /** The new project's size in bytes (`project stats`), once it is made. */
+  size: number | null
   project: any
   error: any
 }
+
+/** Init phases where a Stop is refused: `record` writes the project into the home. */
+export const INIT_NO_STOP = ['record']
+/** Byte updates of a running Init: at most one event per job this often. */
+export const INIT_EVERY_MS = 500
 
 export class Projects {
   /** Commit id -> its changed paths, or null when LayerFS cannot compare it. */
@@ -459,12 +515,20 @@ export class Projects {
   readonly storageLedgers: ProjectStorageLedgers
   /** Sandbox creations run in the background (`background: true`), with their progress events. */
   readonly sandboxCreates: SandboxCreates
+  /** Sandbox removes run as jobs (`POST /api/sandbox-removes`), with their progress events. */
+  readonly sandboxRemoves: SandboxRemoves
   /** Store name -> { state, op }: set by the host (Storage.projectJoin). */
   storeJoin: (() => Promise<Map<string, { state: string, op: unknown }>>) | null = null
+  /** Called when an Add project made a project (set by the host: the Storage view is read again). */
+  initEnded: (() => void) | null = null
 
-  constructor(private readonly host: RouteHost) {
+  /** Init job id -> its CLI's pid and whether its SIGTERM went. */
+  private readonly initRuns = new Map<string, { pid: number | null, signalled: boolean, last: number, wait: AbortController }>()
+
+  constructor(private readonly host: RouteHost, private readonly kill: (pid: number, signal: NodeJS.Signals) => void = killGroup) {
     this.emptySources = join(host.root, 'tmp', 'sources')
-    this.sandboxCreates = new SandboxCreates((type, data) => host.emit(type, data))
+    this.sandboxCreates = new SandboxCreates((type, data) => host.emit(type, data), () => {}, kill)
+    this.sandboxRemoves = new SandboxRemoves((type, data) => host.emit(type, data), kill)
     // statistics journals and ledgers describe this home's Stores: they live in it
     this.storageObservations = new StorageObservations(host.stats, host.home)
     this.storageLedgers = new ProjectStorageLedgers(host.stats, host.home, () => host.lfs(), (line) => host.log(line))
@@ -616,28 +680,90 @@ export class Projects {
       mkdirSync(this.emptySources, { recursive: true, mode: 0o700 })
       emptySource = mkdtempSync(join(this.emptySources, 'empty-'))
     }
-    const job: ProjectInitJob = { id: randomUUID(), name: key, source: source ?? null, started: Date.now(), ended: null, step: 'scan', progress: null, project: null, error: null }
+    const job: ProjectInitJob = { id: randomUUID(), name: key, store, source: source ?? null, started: Date.now(), ended: null, step: 'check', phases: [], progress: null, outcome: null, size: null, project: null, error: null }
     keep(this.inits, job.id, job, KEEP_INITS)
+    const run = { pid: null as number | null, signalled: false, last: 0, wait: new AbortController() }
+    this.initRuns.set(job.id, run)
     const on_progress = (p: any) => {
-      if (typeof p?.phase === 'string') job.step = p.phase
-      job.progress = { phase: p?.phase ?? null, done: p?.done ?? null, total: p?.total ?? null }
+      const phase = typeof p?.phase === 'string' ? p.phase : null
+      const moved = !!phase && phase !== job.phases.at(-1)?.phase
+      if (moved) job.phases.push({ phase: phase!, at: Date.now() })
+      if (phase) job.step = phase
+      job.progress = { phase, done: typeof p?.done === 'number' ? p.done : null, total: typeof p?.total === 'number' && p.total > 0 ? p.total : null }
+      // a new phase at once; byte steps and keep-alives at most every INIT_EVERY_MS
+      if (moved || Date.now() - run.last >= INIT_EVERY_MS) this.sendInit(job)
     }
+    const on_spawn = (pid: number) => { run.pid = pid; if (job.waiting) { job.waiting = null; this.sendInit(job) } if (job.stopping) this.signalInit(job) }
+    // waiting its turn (4 long calls run at once; one CLI per Store): the card says so, and a Stop takes it out of the queue
+    const on_wait = (why: JobWait) => { job.waiting = why; this.sendInit(job) }
     const completion = Promise.resolve()
-      .then(() => this.lfs.project.init(key, source ?? emptySource, { on_progress }))
+      .then(() => this.lfs.project.init(key, source ?? emptySource, { on_progress, on_spawn, on_wait, wait_signal: run.wait.signal }))
       .then(
-        (made) => Object.assign(job, { step: 'done', project: this.summary({ ...made, project: made?.project ?? key }) }),
+        async (made) => {
+          // the size the end words name; a Store that can't answer leaves it out
+          const stats: any = await Promise.resolve().then(() => this.lfs.project.stats(key)).catch(() => null)
+          const size = typeof stats?.size === 'number' ? stats.size : null
+          Object.assign(job, { step: 'done', outcome: 'succeeded', size, project: this.summary({ ...made, project: made?.project ?? key }) })
+          this.initEnded?.()
+        },
         (error: any) => {
-          Object.assign(job, { step: 'failed', error: { ...refusalOf(error), ...(error?.transport ? { transport: error.transport } : {}) } })
-          this.log(`[host] creating ${key}: ${error?.message ?? error}`)
+          // LayerFS's clean stop (exit 130, `Stopped`, nothing committed): the project was never made
+          const stopped = error?.code === 'Stopped' && error?.detail?.committed !== true && (!error?.transport || error.transport === 'refusal')
+          Object.assign(job, { step: stopped ? 'stopped' : 'failed', outcome: stopped ? 'stopped' : 'failed', error: stopped ? null : { ...refusalOf(error), ...(error?.transport ? { transport: error.transport } : {}) } })
+          if (!stopped) this.log(`[host] creating ${key}: ${error?.message ?? error}`)
         },
       )
       .finally(() => {
         job.ended = Date.now()
+        job.waiting = null
         if (emptySource) rmSync(emptySource, { recursive: true, force: true })
         this.creations.delete(job.id)
+        this.initRuns.delete(job.id)
+        this.sendInit(job)
       })
     this.creations.set(job.id, completion)
+    this.sendInit(job)
     return { ...job }
+  }
+
+  /**
+   * Stop of a running Init: SIGTERM to its CLI, which LayerFS turns into a
+   * stop before or during install (`Stopped`, nothing committed: the project
+   * is never made). Refused in `record`, where it writes the project into the
+   * home ({@link INIT_NO_STOP}), and for an Init that has ended. A Stop before
+   * the CLI is spawned takes it out of its queue (it never starts: stopped).
+   */
+  stopInit(id: string) {
+    const job = this.inits.get(id)
+    if (!job) throw refuse(404, 'NotFound', 'The project creation task is no longer available. Refresh Projects to check its result.')
+    if (job.ended) throw refuse(409, 'Conflict', `Adding ${job.name} has already ended`)
+    if (INIT_NO_STOP.includes(job.step)) throw refuse(409, 'Busy', `${job.name} is being recorded and can no longer be stopped`)
+    const first = !job.stopping
+    job.stopping = true
+    const run = this.initRuns.get(job.id)
+    if (run && !run.pid) run.wait.abort()
+    this.signalInit(job)
+    if (first) this.sendInit(job)
+    return { ...job }
+  }
+
+  private signalInit(job: ProjectInitJob): void {
+    const run = this.initRuns.get(job.id)
+    if (!run?.pid || run.signalled || job.ended) return
+    try {
+      this.kill(run.pid, 'SIGTERM')
+      run.signalled = true
+    } catch (error: any) {
+      if (error?.code === 'ESRCH') run.signalled = true
+      else this.log(`[host] stopping ${job.name}: SIGTERM to ${run.pid} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
+    }
+  }
+
+  private sendInit(job: ProjectInitJob): void {
+    const run = this.initRuns.get(job.id)
+    if (run) run.last = Date.now()
+    job.rev = (job.rev ?? 0) + 1
+    this.host.emit('project-init', { type: 'project-init', job: { ...job } })
   }
 
   /**
@@ -672,7 +798,7 @@ export class Projects {
   }
 
   /** Whether an Init is running (for runtime admission). */
-  busy(): boolean { return [...this.inits.values()].some((j) => !j.ended) || this.creations.size > 0 }
+  busy(): boolean { return [...this.inits.values()].some((j) => !j.ended) || this.creations.size > 0 || this.sandboxRemoves.busy() }
 
   /** ProjectSummary[]. */
   async list(fresh = false) {
@@ -872,14 +998,21 @@ export class Projects {
     const start = body.start === true
     const input = { ...(project ? { project } : {}), name, machine: machine ?? '', ...(picked ? { image: picked } : {}), ...(workspaces ? { workspaces } : {}), ...(mount ? { mount } : {}), ...(start ? { start: true } : {}) }
     const legacyMachine: string | null = typeof body.legacyMachine === 'string' && body.legacyMachine ? body.legacyMachine : null
-    const run = async (report: Report) => {
+    // `hooks` (a background job's): its CLI call waits its turn with them, and a Stop before the CLI runs aborts `wait_signal`
+    const run = async (report: Report, hooks?: JobHooks) => {
+      if (hooks?.wait_signal.aborted) throw stoppedBefore(null)
       if (start && input.machine) {
         report({ phase: 'machine' })
-        await this.startMachine(input.machine)
+        // the start is a machine job with its own Stop: a Stop of the create never signals it, the create just never runs
+        try { await this.startMachine(input.machine) } catch (error) {
+          if (hooks?.wait_signal.aborted) throw stoppedBefore('machine')
+          throw error
+        }
+        if (hooks?.wait_signal.aborted) throw stoppedBefore('machine')
         report({ phase: 'queued' })
       }
       // the CLI's create phases (inspect, lock, export, send, unpack, start) as the job's, bytes while a phase reports them
-      const progress = features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}
+      const progress = { ...(features.createProgress ? { on_progress: (p: unknown) => { const u = createPhase(p); if (u) report(u) } } : {}), ...(hooks ?? {}) }
       let made: any
       try {
         // the long form: a refusal keeps its `detail`, so a worker of another build is told apart (#92)
@@ -902,7 +1035,7 @@ export class Projects {
       }
       return made
     }
-    if (body.background === true) return new Answer(202, { creation: this.sandboxCreates.admit(input, run) })
+    if (body.background === true) return new Answer(202, { creation: this.sandboxCreates.admit(input, run, { signalStop: features.signalStop.includes('sandbox.create') }) })
     return run(() => {})
   }
 
@@ -915,7 +1048,7 @@ export class Projects {
   /**
    * machine.start of `name` before a create (`start: true`), only when it is
    * stopped: Machines.startStopped, the one placement rule, which the router
-   * wires (machine-progress events). There is no default of its own.
+   * wires (a start job, machine-jobs.ts). There is no default of its own.
    */
   startMachine!: (name: string) => Promise<unknown>
 
@@ -962,7 +1095,18 @@ export class Projects {
    * An earlier LayerFS (one project per Sandbox) takes no `project`. Answers
    * workspace.mount's result.
    */
-  async mount(sandbox: string, { project: rawProject, branch, fork = false, from, at, name, path, host = false }: any = {}) {
+  async mount(sandbox: string, body: any = {}) {
+    // `session`: mounted from a conversation's Workspaces tab, for its agent (the conversation's caller);
+    // without it (a machine's or project's page) the app mounts it (dsh-admin) and no agent owns it
+    const session = body?.session
+    if (session === undefined || session === null || session === '') return this.mountAs(sandbox, body)
+    if (typeof session !== 'string') throw refuse(400, 'InvalidInput', 'session names a conversation.')
+    if (!this.host.forSession) throw refuse(501, 'Unsupported', 'This host mounts for no conversation.')
+    const project = typeof body.project === 'string' && body.project ? projectRef(body.project).key : ''
+    return this.host.forSession(session, project, 'mount', () => this.mountAs(sandbox, body))
+  }
+
+  private async mountAs(sandbox: string, { project: rawProject, branch, fork = false, from, at, name, path, host = false }: any = {}) {
     if (typeof sandbox !== 'string' || !sandbox) throw refuse(400, 'InvalidInput', 'Name the Sandbox.')
     checkBranch(branch)
     if (branch === 'main') throw refuse(400, 'InvalidInput', 'Only side Branches are mounted: fork a Branch from main and mount that.')
@@ -1030,10 +1174,28 @@ export class Projects {
     try { return await lfs.workspace.unmount(ws, { ...(discard ? { discard: true } : {}), ...(force ? { force: true } : {}) }) } finally { invalidateSandbox(lfs, ws.slice(0, ws.indexOf(':'))) }
   }
 
-  /** sandbox.remove(name, { force }); answers its long form (`unmounted`: the Workspaces a forced removal ended). */
-  async closeSandbox(name: string, { force = false } = {}) {
-    if (typeof name !== 'string' || !name) throw refuse(400, 'InvalidInput', 'Name the Sandbox to close.')
-    if (name === HOST_ENVIRONMENT) throw Object.assign(refuse(400, 'InvalidInput', 'host is the built-in host environment and is never removed: unmount its Workspaces.'), { fix: 'layerfs workspace list --sandbox host' })
+  /**
+   * A Sandbox remove as a job (`POST /api/sandbox-removes { name, force }`):
+   * checked before admission, answers `202 { removal }`; the job runs
+   * {@link closeSandbox} with its hooks (docs/specs/progress-and-stop.md §3A).
+   */
+  async removeSandbox(body: any = {}) {
+    const name = body?.name
+    closable(name)
+    if (body.force !== undefined && typeof body.force !== 'boolean') throw refuse(400, 'InvalidInput', 'force is true or false.')
+    const force = body.force === true
+    const signalStop = (await cliFeatures(this.host)).signalStop.includes('sandbox.remove')
+    return new Answer(202, { removal: this.sandboxRemoves.admit({ name, force }, (hooks) => this.closeSandbox(name, { force }, hooks), { signalStop }) })
+  }
+
+  /**
+   * sandbox.remove(name, { force }); answers its long form (`unmounted`: the Workspaces a forced removal ended).
+   * `hooks` (a remove job's) go with the CLI call: its `--progress` phases (cancel, stop, delete), its pid, its wait.
+   */
+  async closeSandbox(name: string, { force = false } = {}, hooks?: RemoveHooks) {
+    closable(name)
+    // a Stop while it waited its turn: nothing runs, not even a session's save
+    if (hooks?.wait_signal.aborted) throw stoppedBefore(null)
     // A session's Sandbox holds its mounted Workspace: save a checkpoint and close it as the session does.
     // An earlier build's Sandbox (records layout 3) runs nothing here, so nothing can be saved from it:
     // its refusal (`Unsupported`, "earlier build") falls through to removing its records.
@@ -1048,7 +1210,9 @@ export class Projects {
         return { ok: true, outcome: 'removed', sandbox: name, unmounted: [], session: true }
       }
     }
-    const result = await this.lfs.sandbox.remove(name, { detail: true, ...(force ? { force: true } : {}) }).finally(() => this.forget(name))
+    const { on_progress, ...calls } = hooks ?? {}
+    const progress = on_progress && (await cliFeatures(this.host)).removeProgress ? { on_progress } : {}
+    const result = await this.lfs.sandbox.remove(name, { detail: true, ...(force ? { force: true } : {}), ...calls, ...progress }).finally(() => this.forget(name))
     await this.host.sandboxClosed?.(name)
     this.sandboxClosedHook?.(name)
     return result
@@ -1133,7 +1297,27 @@ export class Projects {
       const last = view.recent.length ? view.recent[view.recent.length - 1] : null
       projects.push({ name: short, created, totals: view.totals, last, files: down ? null : await this.mainFiles(project), partial: view.partial, building: view.building, error: down ?? view.error })
     }
-    return { store: name, projects }
+    const packed = down ? null : await Promise.resolve().then(() => this.lfs.store.get(name, { with: ['stats'] })).then((r: any) => (typeof r?.stats?.stored_bytes === 'number' ? r.stats.stored_bytes as number : null), () => null)
+    const sizes = storedSizes(packed, projects.map((p) => ({ name: p.name, saves: p.totals?.stored ?? null, raw: p.files?.bytes ?? null })))
+    this.storedByStore.set(name, { at: Date.now(), sizes })
+    return { store: name, projects: projects.map((p) => ({ ...p, size: sizes.get(p.name) ?? null })) }
+  }
+
+  /** Each Store's project Sizes (storedSizes) from its last listing, by project name. */
+  private readonly storedByStore = new Map<string, { at: number, sizes: Map<string, StoredSize | null> }>()
+  private readonly storedReads = new Map<string, Promise<unknown>>()
+  /** A project's Size from its Store's listing, listed again (once at a time) past a minute: Home asks every row's size on each refresh. */
+  private async storedSize(store: string, project: string): Promise<StoredSize | null> {
+    const kept = this.storedByStore.get(store)
+    if (!kept || Date.now() - kept.at >= 60_000) {
+      let read = this.storedReads.get(store)
+      if (!read) {
+        read = this.storeProjects(store).catch(() => null).finally(() => this.storedReads.delete(store))
+        this.storedReads.set(store, read)
+      }
+      await read
+    }
+    return this.storedByStore.get(store)?.sizes.get(project.slice(store.length + 1)) ?? null
   }
 
   /** Stores a listing found unreachable: each listing checks them again once (`store get --with live`). */
@@ -1167,29 +1351,14 @@ export class Projects {
   }
 
   /**
-   * mainFiles for the size route, kept a minute per project: Home asks every
-   * row's size on each refresh, and main's head (a branch.get) need not be
-   * read that often for a figure that only decorates the row.
-   */
-  private readonly mainFilesSeen = new Map<string, { at: number, files: { files: number | null, bytes: number | null, complete: boolean } | null }>()
-
-  /**
    * LayerFS's call log showed writes to these projects (`all`: to any): their
    * ledgers count again and main's size is read again on the next view, so a
    * page that rereads on the change shows the new Commit (Stats, Size).
    */
   historyWritten(projects: readonly string[] | 'all'): void {
     this.storageLedgers.changed(projects)
-    if (projects === 'all') this.mainFilesSeen.clear()
-    else for (const project of projects) this.mainFilesSeen.delete(project)
-  }
-  private async mainFilesKept(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
-    const seen = this.mainFilesSeen.get(project)
-    if (seen && Date.now() - seen.at < 60_000) return seen.files
-    const files = await this.mainFiles(project).catch(() => null)
-    this.mainFilesSeen.set(project, { at: Date.now(), files })
-    if (this.mainFilesSeen.size > 500) this.mainFilesSeen.delete(this.mainFilesSeen.keys().next().value!)
-    return files
+    if (projects === 'all') this.storedByStore.clear()
+    else for (const project of projects) this.storedByStore.delete(project.slice(0, project.indexOf('/')))
   }
 
   // ---------- a project's own storage ----------
@@ -1203,10 +1372,11 @@ export class Projects {
     const record = await this.record(key)
     const project = keyOf(record), created = msAt(record.created_at)
     // One `store get --with stats` opens the Store once: it answers the counters and the projects.
-    const [view, storeRead, main] = await Promise.all([
+    const [view, storeRead, main, size] = await Promise.all([
       this.storageLedgers.view(project, created, { refresh: q.get('refresh') === '1' }),
       this.lfs.store.get(record.store, { with: ['stats'] }).then((r: any) => ({ record: r ?? null, refusal: null }), (error: any) => ({ record: null, refusal: refusalOf(error) })),
       this.lfs.project.stats(project).catch(() => null),
+      this.storedSize(record.store, project).catch(() => null),
     ])
     const store: any = storeRead.record?.stats ?? {}
     // `projects_count` sits beside a list cut at 20
@@ -1215,23 +1385,21 @@ export class Projects {
       ...view,
       store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null, size: store.size ?? null }) },
       main: main ? { logical: main.size ?? null, files: main.file_count ?? null, directories: main.dir_count ?? null, complete: main.partial !== true } : null,
+      size,
     }
   }
 
   /**
-   * A project's Size, the one figure every page shows for it (Home's table and
-   * Peek, the Store page's rows, the project page's head): the raw size of the
-   * files on main at its head (`project.stats` `size`, one walk per head, kept
-   * a minute), `complete` false when the walk stopped at its budget. Packed
-   * bytes are no project's size: LayerFS counts what an Init or a publication
-   * packed in its Store's totals only (main's Layers carry no `new_*_bytes`),
-   * so they are the Stats tab's and the Store's Usage, labelled as such.
+   * A project's Size, the one figure every page shows for it (Home's table,
+   * the Store page's rows, the project page's head): the packed bytes it holds
+   * in its Store (storedSizes), exact for a Store's only project and an
+   * `estimate` beside others, from the Store's listing (kept a minute).
    */
   async projectSize(key: string, _q: URLSearchParams) {
     const { store: storeName, key: project } = projectRef(key)
     // a Store the last listing found unreachable keeps no figure: no read per row
-    const files = this.unreachable.has(storeName) ? null : await this.mainFilesKept(project)
-    return { project, bytes: files?.bytes ?? null, complete: files?.complete ?? true }
+    const size = this.unreachable.has(storeName) ? null : await this.storedSize(storeName, project)
+    return { project, bytes: size?.bytes ?? null, estimate: size?.estimate ?? false }
   }
 
   async history(key: string, q: URLSearchParams) {

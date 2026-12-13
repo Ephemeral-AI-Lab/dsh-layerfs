@@ -1,12 +1,12 @@
 /**
  * The project page's Sessions tab: the DSH sessions that used this project
  * (bound by use, docs/specs/sessions-bind-by-use.md §5), from the same
- * `sessions.list` read the project's Peek shows (`useProjectSessions`: cached
+ * `sessions.list` read (`useProjectSessions`: cached
  * per project, reread on `layerfs-session` events coalesced, what is on
  * screen kept while it rereads). A row: its title, its state (Active while
  * DSH runs it, Interrupted, In Store, else Idle), the Branch it last wrote
  * here and its latest call on this project; running sessions first, then by
- * that call, newest first (project-sessions.ts, the Peek's order too). A row
+ * that call, newest first (project-sessions.ts). A row
  * opens its session (`sessions.open`). New session starts an ordinary DSH
  * session with a draft naming the project. A Store that is broken or blocked
  * lists its sessions but neither opens nor starts one (owner Q-R3).
@@ -25,7 +25,7 @@ import type { StorageT } from './locale.ts'
 import { refusalLabels } from './parts.tsx'
 import { countedSessions } from './project-list.ts'
 import { newSessionPrompt, sessionLook, sessionsRunningFirst } from './project-sessions.ts'
-import { sessionsUnavailable } from './model.ts'
+import { sessionsBlockedWhy, sessionsUnavailable } from './model.ts'
 import { useNewSession, useNow, useRunningSessions } from './hooks.ts'
 import type { StoreRow } from './types.ts'
 import css from './Storage.module.css'
@@ -42,7 +42,7 @@ export function NewSessionButton({ api, t, project, store, variant = 'outline', 
   const down = sessionsUnavailable(store)
   return (
     <Button variant={variant} size="sm" data-new-session={project} disabled={down || start.busy}
-      title={down ? t('ovSessionBlocked') : t('sessionsNewTitle')}
+      title={down ? sessionsBlockedWhy(store, t) : t('sessionsNewTitle')}
       icon={start.busy ? <StatusDot state="ongoing" size={13} /> : <IconPlusOutlineRegular size={13} />}
       onClick={() => start.start(newSessionPrompt(project, t))}>{t('sessionsNew')}</Button>
   )
@@ -58,7 +58,7 @@ export function ProjectSessions({ api, t, project, tick, store }: {
   const { reload } = read
   useEffect(() => { if (tick !== first.current) reload() }, [tick])
   const isRunning = useRunningSessions(api)
-  // a draft (opened, nothing sent) is not one of its sessions: the Peek counts the same
+  // a draft (opened, nothing sent) is not one of its sessions: the Home row counts the same
   const sessions = useMemo(() => sessionsRunningFirst(countedSessions(read.sessions), isRunning), [read.sessions, isRunning])
   const fresh = useNewSession(api)
   const now = useNow(30_000)

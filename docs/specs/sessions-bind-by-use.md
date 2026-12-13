@@ -181,12 +181,56 @@ untitled: the picker in the session header names the project. A first level over
 ## 4. Pointing a session at a project
 
 There is no project control before the first turn. To steer a session the
-person names the project in the message. Optionally, LayerFS projects join the
-composer's `@` menu (`@lab/layerfs`) as a reference provider beside DSH's file
-and session references (the `dsh-session-reference` pattern). The reference
-adds the project's name, Store, machine and the skill pointer to the turn's
-context; it binds nothing until a call uses the project (§2.1). If DSH's reference seam cannot take a
-plugin provider, this waits for that seam; plain text naming works without it.
+person names the project in the message, as plain text or as an `@` reference.
+
+**The `@` reference (built, 2026-12-12).** LayerFS projects join the composer's
+`@` menu (`@lab/layerfs`) beside DSH's file and session references, the
+`dsh-session-reference` pattern, entirely on DSH's public seams:
+
+- **Menu** (`src/client/reference/`): an `@` source registered with
+  `ctx.inputTriggers.registerSource` (`@deepseek-ai/dsh-client-ui-input-trigger`,
+  `InputTriggerSource`). The trigger registry gives each source its own group in
+  one menu (sorted by `order`; ours is 10, after DSH's file/session group), so
+  the two coexist. Rows are the `projects.catalog` rows whose `<store>/<project>`
+  contains the typed text (a name or key prefix first; removed projects left out;
+  at most 50), under the heading "LayerFS projects", with the Store's engine and
+  machine as secondary text (`unavailable` when the Store is not reachable). The
+  catalog is read when a session's composer warms and kept 30 s, or until a
+  `projects`/`storage`/`layerfs-workspaces-changed` event; a failed reread keeps
+  the last answer. An open quoted `@"…` token is a file path and gets no rows.
+- **Chip and send**: a pick inserts a `ReferenceInsert`
+  `{source: 'layerfs-project', ref: <key>, label: <key>, clipboardText: '@<key>'}`.
+  On send the source's `ReferenceCodec.serialize` writes the canonical mention
+  `@[<key>](layerfs-project:<key>)` (`src/shared/project-reference.ts`), as DSH's
+  session reference writes `@[label](dsh-session:…)`.
+- **Turn context** (`src/host/sessions/project-reference.ts`): a listener on
+  DSH's `agent/pre-step` waterfall (the event `dsh-session-reference` uses)
+  rewrites each mention in a direct user message to readable `@<key>` and puts
+  one context message right after that message. Its source is this plugin's own
+  kind (`MessageSourceMap` is merge-extensible): `{kind:
+  'layerfs-project-reference', form: 'notice', summary, projects}`. Its text
+  names each project with its Store (engine), machine and Branches (plumbing
+  `dsh.project.*`/`dsh.session.*` left out, at most 8, read within 4 s or left
+  out), says that a reference binds nothing, and points at `"$DSH_LAYERFS_CLI"`
+  and `develop-in-layerfs`. A key the catalog does not list is described as
+  such. A failure sends the message as written: the reference is context, never
+  a gate. DSH's inbox record (`agent/inbox/spliced`) keeps the queued input with
+  the raw mention, as it does for session mentions; committed messages do not.
+- **Transcript**: a `ctx.uiConversation.userText` rule (order 20, ahead of DSH's
+  file rule) and a `conversation.user.text.node` renderer show a sent
+  `@<store>/<project>` of a listed project as the project (LayerFS mark), not as
+  a file chip. The rule follows the catalog: a changed key set registers a new
+  rule, so open transcripts re-read.
+- **Nothing binds** (§2.1). The reference adds context only; the host's
+  message-mention binding stays removed, and `session.projects` stays `[]`
+  until a call uses the project.
+
+Checked by `test/project-reference.test.mjs` (mention form, candidate list and
+filter, insert payload, codec, kept catalog, the pre-step projection, the
+sent-text rule) and `test/e2e-project-reference.mjs` (type `@` + part of a
+project's name, pick, send with the scripted model; the log's user message reads
+`@<key>`, the `layerfs-project-reference` message follows it, the transcript
+shows the project chip, `session.projects` is `[]`).
 
 ## 5. Projects outside a session
 
@@ -367,11 +411,12 @@ Bundle, skill and docs:
 10. No preset or skill from this plugin appears in DSH's preset list or skill
     catalog; with `develop-in-layerfs` installed in the workspace, the catalog
     lists it.
+11. Typing `@` and part of a project's name lists it in the composer's menu;
+    sending the picked chip adds the project block after the message and binds
+    nothing (`session.projects` stays `[]`).
 
 ## 11. Open points
 
-- The `@` reference seam (§4): confirm DSH lets a plugin add a reference
-  provider; otherwise plain naming only.
 - Whether the Trajectory of a session with no LayerFS calls keeps its tab at
   all, or falls back to DSH's own.
 - Brokering machine and publish calls (§6), with their confirmation UI.

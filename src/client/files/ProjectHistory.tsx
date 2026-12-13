@@ -4,10 +4,10 @@
  * the selected one's details in a floating inspector. Every Branch is read in
  * full in the background, so the whole run is on screen without folding.
  */
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { startTransition, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import { Button, IconBranchOutlineRegular, IconCompareSplitOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Modal, Tag, useAnchoredPosition, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconBranchOutlineRegular, IconCompareSplitOutlineRegular, IconChevronRightOutlineRegular, IconCloseOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, Modal, Tag, useDismissOnOutsidePointer } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { q, type LayerfsApi } from '../api.ts'
 import { filesApi, projectPath } from './api.ts'
@@ -94,12 +94,6 @@ export interface ProjectHistoryProps {
   inspectorAction?: ((selection: HistorySelection) => ReactNode) | undefined
   /** The dock's export chip (default shown; the export browser has its own bar). */
   exportChip?: boolean | undefined
-  /**
-   * A conversation's "by this session" filter, on by default: only the Branches
-   * `keep` accepts (given the Commits read so far) are drawn, with main and their
-   * ancestry. The toolbar's toggle turns it off. Absent: every Branch.
-   */
-  sessionFilter?: { label: string, keep: (branch: string, commits: readonly CommitInfo[]) => boolean } | undefined
   className?: string | undefined
 }
 
@@ -123,8 +117,7 @@ export function pickedCompare(picking: CompareEnd, to: CompareEnd, head: string 
   return { from: picking, to }
 }
 
-export function ProjectHistory({ api, project, t, initialBranch, initialCommit, tick = 0, onOpenFile, onSelectionChange, inspectorAction, exportChip = true, sessionFilter, className }: ProjectHistoryProps): ReactNode {
-  const [bySession, setBySession] = useState(true)
+export function ProjectHistory({ api, project, t, initialBranch, initialCommit, tick = 0, onOpenFile, onSelectionChange, inspectorAction, exportChip = true, className }: ProjectHistoryProps): ReactNode {
   const key = `graph:${project}`
   const [view, setView] = useState<View>(() => {
     const v = { ...(saved.get(key) ?? newView()) }
@@ -436,16 +429,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   // A collapsed family hides descendants, never its own fork/head or the selected branch's ancestry.
   const forced = new Set<string>()
   for (let b: string | null = view.branch; b && !forced.has(b); b = parents.get(b) ?? null) forced.add(b)
-  // "by this session": the Branches it kept, and every Branch they came from
-  const sessionKept = new Set<string>()
-  if (sessionFilter && bySession) {
-    for (const b of branches) {
-      if (!sessionFilter.keep(b.name, pages[b.name]?.items ?? [])) continue
-      for (let at: string | null = b.name; at && !sessionKept.has(at); at = parents.get(at) ?? null) sessionKept.add(at)
-    }
-  }
   const visibleBranches = branches.filter((b) => {
-    if (sessionFilter && bySession && b.name !== 'main' && !sessionKept.has(b.name) && !forced.has(b.name)) return false
     const seen = new Set<string>([b.name])
     let p = parents.get(b.name)
     while (p && p !== 'main' && !seen.has(p)) {
@@ -695,9 +679,6 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
           {exportChip ? <ExportChip api={api} t={t} project={project} /> : null}
           <span ref={setZoomSlot} className={css.zoomSlot} />
           <div className={css.mapControls} role="group" aria-label={t('files_history')}>
-            {sessionFilter
-              ? <button type="button" aria-pressed={bySession} title={sessionFilter.label} data-history-by-session={bySession ? 'on' : 'off'} onClick={() => setBySession((v) => !v)}>{sessionFilter.label}</button>
-              : null}
             {loadingAll === ALL
               ? <button type="button" onClick={stopFill}>{t('files_stopLoading')}</button>
               : more && !busy
@@ -775,12 +756,20 @@ function BranchFinder({ anchorRef, t, branches, parents, families, filtered, onQ
   busy: string | null, branchNext: string | null, onMore: () => void, onClose: () => void
 }): ReactNode {
   const panel = useRef<HTMLDivElement>(null)
-  const position = useAnchoredPosition({ open: true, anchorRef, panelRef: panel, side: 'top', align: 'end', gap: 6, margin: 8 })
+  // CSS anchor positioning places the panel above its trigger (DSH 0.3 removed
+  // useAnchoredPosition); the trigger belongs to the dock, so name it here.
+  const anchorName = `--lf-branch-finder-${useId().replace(/[^A-Za-z0-9_-]/g, '')}`
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current
+    if (!anchor) return
+    anchor.style.setProperty('anchor-name', anchorName)
+    return () => { anchor.style.removeProperty('anchor-name') }
+  }, [anchorRef, anchorName])
   useDismissOnOutsidePointer(anchorRef, true, () => onClose(), panel)
   const q = filtered.toLowerCase()
   const rows = branches.filter((b) => b.name.toLowerCase().includes(q) || branchLabel(b.name, t).toLowerCase().includes(q))
   return createPortal(
-    <div ref={panel} className={css.finder} role="dialog" aria-label={t('files_findBranch')} style={position ?? { visibility: 'hidden' }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
+    <div ref={panel} className={css.finder} role="dialog" aria-label={t('files_findBranch')} style={{ positionAnchor: anchorName }} onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}>
       <label className={css.search}>
         <IconSearchOutlineRegular size={14} />
         <input autoFocus aria-label={t('files_searchBranches')} placeholder={t('files_searchBranches')} value={filtered} onChange={(e) => onQuery(e.target.value)} />

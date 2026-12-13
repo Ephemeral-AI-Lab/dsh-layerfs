@@ -5,7 +5,7 @@ route or operation it calls, and the LayerFS CLI call(s) behind it. The page gui
 the same calls in their tables; this is the whole list in one place.
 
 - **Routes** are dsh-layerfs host routes (`GET /api/…`), served through the `http`
-  operation. **ops** are named host operations (`session.place`, `sessions.choose`, …).
+  operation. **ops** are named host operations (`session.projects`, `sessions.list`, …).
 - **LayerFS calls** are `layerfs <family> <call>`. "(read)" marks reads a view makes to
   draw itself. ↻ means the Storage view is read again afterwards (`project list`,
   `store get` per PostgreSQL Store, `store list`). `—` means no LayerFS call: the answer comes from host memory,
@@ -32,37 +32,22 @@ Pages: [Home](home.md) · [Entry points](entry-points.md)
 | **Add › Connect a database** | nav bar | `POST /api/stores/postgresql` | `store connect` (password on stdin) |
 | **Add › New machine** | nav bar | `POST /api/machines` | `home get`, `machine create` |
 | **Add › New Sandbox** | nav bar | `POST /api/sandboxes` | `sandbox create` (see New Sandbox below) |
-| Project rows (commit line, counts, size) | `Home › Projects` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats` (read) |
-| A row's **Activity**, the Peek's **Sessions** | `Home › Projects` | op `sessions.list`; Workspaces from `GET /api/machines` | — (local); `sandbox list`, `workspace list --detail` (read) |
-| Open a session line | `Home › Projects` Peek; the sidebar's LayerFS view | op `sessions.open` | none if local; else `branch list`, `project export` |
-| **⋯ › New session** / Peek **New session** / **+ New** | `Home › Projects` | op `sessions.choose` | `project get` (+ `branch list`, `branch fork` on first use) |
-| **⋯ › Export** / Peek **Export** | `Home › Projects` | `POST /api/project-exports` | `project export` (at a Commit, to a folder on this computer) |
+| Project rows (counts, size) | `Home › Projects` | `GET /api/stores/:id/projects`, `GET /api/projects/:key/size` | `branch get`, `project list`, `project stats` (read) |
+| A row's **Activity** | `Home › Projects` | op `sessions.list {project}`; Workspaces from `GET /api/machines` | — (the bindings table); `sandbox list`, `workspace list --detail` (read) |
+| Open a session line | a project's Sessions tab | op `sessions.open` | none if local; else `branch list`, `project export` |
+| **New session** | a project page's header and Sessions tab | DSH's `uiWorkspace.startSession` with a draft (op `sessions.prepareScratch` when no workspace is on screen) | — (nothing is sent or bound until the agent's own call uses the project) |
+| **⋯ › Export** | `Home › Projects` | `POST /api/project-exports` | `project export` (at a Commit, to a folder on this computer) |
 | **⋯ › Delete project** | `Home › Projects` | `DELETE /api/projects/:key` | `project delete` |
 | Store rows; a PostgreSQL row's reach | `Home › Stores` | `GET /api/storage`, `GET /api/stores/:id/stats` | `store get` (read) |
-| A Store's Peek | `Home › Stores` | `GET /api/stores/:id/projects` | `project list`, `project stats`, `branch get` (read) |
 | Machines table | `Home › Machines` | `GET /api/machines`, `GET /api/metrics`, `GET /api/machines/:id/space` | `home get`, `machine get`, `machine list`, `sandbox list`, `store list`; sampler memory; `machine stats` |
 | Row power **Start**, **Stop** → **Stop *machine*?** → **Stop** | `Home › Machines` | `POST /api/machines/:id/stop` / `start` | `machine stop` / `machine start` |
-| Peek **Add Store** | `Home › Machines` | `POST /api/machines/:id/stores` | `store move` (a job) |
-| Peek **New Sandbox** | `Home › Machines` | `POST /api/sandboxes` | (`machine start`), `sandbox create` |
-| Peek **Run diagnostics** | `Home › Machines` | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
 | **Diagnose this host** | `Home › Machines`, tab bar | `POST /api/doctor/runs` `{kind: home}` | `home doctor --detail --full --progress` |
 | LayerFS sidebar row | DSH sidebar | — | — |
-| Workspaces switch | DSH sidebar | — (this browser) | — |
-| LayerFS view rows | DSH sidebar, LayerFS view | ops `projects.recent`, `projects.catalog`, `GET /api/storage`, `GET /api/machines` | `project list`, `branch list`, `store get` (read) |
-| Project sessions in the sidebar | DSH sidebar, LayerFS view | op `sessions.list` | local list every 15 s; archive every 60 s: `branch list`, `file read` |
-| **+** (new session in a project) | DSH sidebar, LayerFS view | op `sessions.choose` | `project get` (+ `branch list`, `branch fork`) |
-| **Start {machine}** | DSH sidebar, LayerFS view | `POST /api/machines/:id/start` | `machine start` |
-| Session menu: **Fork** | DSH sidebar, a session's ⋯ | op `checkpoints.branch` | `branch fork` |
-| Session menu: **Show LayerFS calls** | DSH sidebar, a session's ⋯ | op `logs.list` `{by}` | `home log --by` (read) |
-| Session menu: **Archive…**, **Delete…** | DSH sidebar, a session's ⋯ | ops `sessions.archive`, `sessions.delete` | — (DSH's own archive and delete; the Branch stays in LayerFS) |
-| Project control: choose a project | New Session row | op `sessions.choose` | `project get` (+ `branch list`, `branch fork`), then the Store syncs in the background |
-| Project control chip | New Session row | op `session.place` | — |
-| Scratch folder picker | New Session row, project session | ops `sessions.scratchOptions`, `sessions.scratch` | — |
-| Project dialog: **Create and open** | project dialog | `POST /api/project-sources/check`, `POST /api/stores`, `POST /api/projects`, `POST /api/machines/:id/stores`, op `sessions.choose` | `store create`, `project init`, `store move`, `project get` |
+| Project picker (draws, switches) | a bound session's header | op `session.projects` | — (the bindings table) |
+| Picker **Open project page** | a bound session's header | — (opens the Project page) | — |
+| Project dialog: **Create** / **Import** | project dialog | `POST /api/project-sources/check`, `POST /api/stores`, `POST /api/projects`, `POST /api/machines/:id/stores` | `store create`, `project init`, `store move` |
 | Project dialog: PostgreSQL **Connect** | project dialog | `POST /api/stores/postgresql`, then `POST /api/stores/:id/attach` | `store connect`, then `store attach --machine` when the machine picked is not attached |
 | Project dialog reads | project dialog | `GET /api/storage`, `GET /api/platforms` | the Storage view; `home get` |
-| Project settings: **Transfer to {machine}** | project dialog › settings | `POST /api/machines/:id/stores` | `store move` |
-| Project settings: **Hide from sidebar**, **Delete conversations** | project dialog › settings | — (this browser); op `projects.removeConversations` | — (DSH's delete) |
 | Set up LayerFS: **Check** / **Check again** | Set up LayerFS | op `setup.status`, `GET /api/machines?fresh=1` | `home get`; `machine get`, `machine list` (read) |
 | Runtime: **Use** / **Other build…** | Set up LayerFS › **Change…** | op `runtime.save` (saves the CLI path only) | `--version --json`, `help --json` |
 
@@ -82,31 +67,41 @@ Pages: [Store](store.md)
 | Activity tab | `… › <store> › Activity` | op `logs.list` `{store}` | `home log` (read; writes on `<store>/` only) |
 | **All in Logs** | `… › <store> › Activity` | — (opens Logs, filtered) | — |
 | **Check integrity** | `… › <store>` head | `POST /api/doctor/runs` `{kind: store}` | `store doctor --detail --full --progress` |
-| **Check connection** / **⋯ › Check** / Peek **Check** | `… › <store>` head, `Home › Stores` | `GET /api/stores/:id/check` | `store doctor`, `store get` |
+| **Check connection** / **⋯ › Check** | `… › <store>` head | `GET /api/stores/:id/check` | `store doctor`, `store get` |
 | **⋯ › Push to** → **Push** | `Home › Stores` row ⋯ (SQLite on this computer) | `POST /api/stores/:id/push` | `store move <s> <m>` (a job) |
 | **⋯ › Pull to this computer** | `… › <store> ⋯` | `POST /api/stores/:id/pull` | `store get`, `store move <s> macos-host` |
 | **⋯ › Move to…** → **Move** | `… › <store> ⋯` | `POST /api/stores/:id/move`, or `/push` from this computer | `store get`, `store move` (×2 through the host machine for a Store on a machine) |
-| **⋯ › Compact** / Peek **Compact** → **Compact** | `… › <store> ⋯`, `Home › Stores` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
-| **⋯ › Upgrade** / **Upgrade** → **Upgrade** | `… › <store> ⋯`, the Outdated chip, the Peek's Format | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
+| **⋯ › Compact** → **Compact** | `… › <store> ⋯` | `POST /api/stores/:id/compact` | `store get`, `store compact` |
+| **⋯ › Upgrade** / **Upgrade** → **Upgrade** | `… › <store> ⋯`, the Outdated chip | `POST /api/stores/:id/upgrade` | `store get`, `store upgrade` |
 | Upgrade card **Cancel** | the Store page, its machine's Stores tab | `POST /api/storage-jobs/:id/stop` | none (SIGTERM to the running `store upgrade`) |
 | Upgrade card **Check** | after an unknown or interrupted upgrade | `POST /api/storage-jobs/:id/inspect` | `store get --with format` |
 | **⋯ › Remove** → **Remove** | `… › <store> ⋯` | `DELETE /api/stores/:id?confirm=` | `store remove` ↻ |
 | **⋯ › Disconnect** (PostgreSQL) | `… › <store> ⋯` | `POST /api/stores/:id/disconnect` | `store disconnect` ↻ |
-| **Detach** | `… › <store> › Machines`, a PostgreSQL Peek's **×** | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
+| **Detach** | `… › <store> › Machines` | `POST /api/stores/:id/detach` `{machine}` | `store detach --machine` ↻ |
 | **⋯ › Edit connection** → **Save and check** | `… › <store>`, a row's failure | `POST /api/stores/:id/connection` | `store connect`, then `store doctor` ↻ |
-| **Attach machine** → **Attach and check** | `… › <store> › Machines`, ⋯, a PostgreSQL Peek | `POST /api/stores/:id/attach` `{machines}` | `store attach --machine` per machine |
+| **Attach machine** → **Attach and check** | `… › <store> › Machines`, ⋯ | `POST /api/stores/:id/attach` `{machines}` | `store attach --machine` per machine |
 | **Attach Store** → **Attach and check** | machine › Stores › PostgreSQL | `POST /api/stores/:id/attach` `{machines: [m]}` per Store | `store attach --machine` |
 | A fix line's **Attach** *machine* | `… › <store>`, a project or session refusal | `POST /api/stores/:id/attach` `{machines: [m]}` | `store attach --machine` |
 | A fix line's **Edit connection…** | `… › <store>`, a project or session refusal | — (opens Edit connection) | — |
 | A failure's **Start** / **Update…** | a Machines row, the attach picker | `POST /api/machines/:id/start`; the machine page | `machine start` |
-| **Add project** / Peek **Add project**, **Add** → **Create project** | `… › <store>` head, `Home › Stores` Peek | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
+| **Add project** → **Create project** | `… › <store>` head | `POST /api/projects`, `GET /api/project-inits/:id` | `project init` |
 | **New Store** → **Create Store** | `Home › Stores`, nav bar Add | `POST /api/stores` (+ `POST /api/machines/:m/stores`) | `store create` ↻ (then `store get`, `store move` to place it) |
 | **Start <machine>** in New Store or Push | dialogs | `POST /api/machines/:id/start` | `machine start` |
 | **Connect a database** → **Connect** | `Home › Stores`, nav bar Add | `POST /api/stores/postgresql` | `store connect` ↻ (the check from this computer is the connect itself) |
-| **Move a Store here** / **Add Store** → **Move here** | `Machines › <m> › Stores`, a machine Peek | `POST /api/machines/:id/stores` | `store get`, `store move` (push, pull, or pull then push) |
+| **Move a Store here** / **Add Store** → **Move here** | `Machines › <m> › Stores` | `POST /api/machines/:id/stores` | `store get`, `store move` (push, pull, or pull then push) |
 | Job **Retry** / **Retry push** | job card | `POST /api/storage-jobs/:id/retry`, or the job's route again | the job's own calls |
 | Job **Dismiss** | job card | — | — (this browser) |
 | Needs-you **Start <machine>** | Store page notice, a Store row | `POST /api/machines/:id/start` | `machine start` |
+| Home › Buckets (each bucket's files, listed once) | `Home › Buckets` | `GET /api/storage`, `GET /api/buckets/:id/files` | `home get --with tree`, `backup list --bucket --detail` |
+| **Check** (a bucket) / Backups card **Check** | `Home › Buckets`, `… › <store>` | `GET /api/buckets/:id/files` | `backup list --bucket --detail` |
+| **Connect bucket** / Add › **Connect a bucket** → **Connect bucket** | `Home › Buckets`, nav bar | `POST /api/buckets` | `backup connect --key-stdin` |
+| Bucket ⋯ › **Disconnect** → **Disconnect** | `Home › Buckets` | `DELETE /api/buckets/:id` | `backup disconnect` |
+| Backups card **Back up** / ⋯ › **Back up now** / Back up dialog **Back up to <bucket>** | `… › <store>` | `POST /api/stores/:id/backup` | `backup create --progress` (a job) |
+| Backups card **Restore** → **Restore** | `… › <store>` | `POST /api/buckets/:id/restore` | `backup restore --progress` (a job) |
+| Bucket page (listed once when never listed) / **Check** | `Home › Buckets › <bucket>` ([bucket.md](bucket.md)) | `GET /api/storage`, `GET /api/buckets/:id/files` | `home get --with tree`, `backup list --bucket --detail` |
+| Bucket page **Back up** / a row's ⋯ › **Back up now** | `Home › Buckets › <bucket>` | `POST /api/stores/:id/backup` | `backup create --progress` (a job) |
+| A row's ⋯ › **Restore as…** / Keep both › **Restore as a new Store** → **Restore** | `Home › Buckets › <bucket>`, `… › <store>` | `POST /api/buckets/:id/restore` (`{file, store}`, a new name) | `backup restore --progress` (a job) |
+| **Keep both…** → **Back up to a new file** → Back up dialog | `Home › Buckets › <bucket>`, `… › <store>` | `POST /api/stores/:id/backup` (`--file <new>`) | `backup create --progress` (a job) |
 
 ## Projects
 
@@ -116,6 +111,9 @@ Pages: [Project](project.md)
 |---|---|---|---|
 | Open the project page (Files tab) | `LayerFS › Home › Stores › <store> › <project>` | `GET /api/projects/:id/branches` | `branch list`, `branch get main` (read) |
 | Project line (size, commits) | project tab bar | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
+| Sessions tab rows | `… › <project> › Sessions` | op `sessions.list {project}` | — (the bindings table) |
+| A Sessions row | `… › Sessions` | op `sessions.open` | none if local; else `branch list`, `project export` |
+| **New session** (header, Sessions tab) | project page | DSH's `uiWorkspace.startSession` with a draft (op `sessions.prepareScratch` when no workspace is on screen) | — (nothing is sent or bound until the agent's own call uses the project) |
 | Open a folder | `… › <project> › Files` | `GET /api/projects/:id/fs` | `file list` (read); `branch get` only when no saved id is known yet |
 | Open a file (Code), **Show more lines** | `… › Files` | `GET /api/projects/:id/file` | `file stat`, `file read` (read) |
 | **Blame** | `… › Files › Blame` | `GET /api/projects/:id/file-query?kind=blame` (+ `kind=revisions`) | `file read`, `file blame`, `file history`, `commit get` per owner not yet named (read) |
@@ -152,7 +150,7 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | Head resources, board Memory | machine head, board | `GET /api/metrics` | — (sampler memory; the sampler runs `machine stats` per machine every 15 s) |
 | Board Disk, host **Usage** disk split | board, host Overview | `GET /api/machines/:id/space` | `machine stats --with space` (read, kept 1 min) |
 | Disk space dialog, **Refresh** | the head's disk figure, host **Where it goes** | `GET /api/machines/:id/space[?fresh=1]` | `machine stats --with space` (read) |
-| **⋯ › Diagnose**, **Run diagnostics** | machine ⋯, host Overview, a machine Peek | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
+| **⋯ › Diagnose**, **Run diagnostics** | machine ⋯, host Overview | `POST /api/doctor/runs` `{kind: machine}` | `machine doctor --detail --full --progress` |
 | **Start** | machine head, board, menu | `POST /api/machines/:id/start` | `machine start` |
 | **Stop** → **Stop *machine*?** → **Stop** | machine head, board, menu | `POST /api/machines/:id/stop` | `machine stop` |
 | **Start with this build** (fix) | machine ⋯, board menu | `POST /api/machines/:id/restart` | `machine get`, `machine stop`, `machine start` |
@@ -175,7 +173,7 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | **Dismiss** a failed copy | Add an image dialog | `DELETE /api/image-loads/:id` | — (host only) |
 | Remove an image / **Remove unused** → **Remove n images** | Images row ⋯, Free space dialog | `POST /api/machines/:id/prune-images` | `machine prune <m> <image>` per image |
 | Sandbox ⋯ **Diagnose** | a Sandbox heading's ⋯ | `POST /api/doctor/runs` `{kind: sandbox}` | `sandbox doctor --detail --full --progress` |
-| Sandbox ⋯ **Delete** → **Delete** | a Sandbox heading's ⋯, a machine Peek's Sandbox ⋯, a Store's Machine tab | `GET /api/sandbox-activity?names=<sandbox>`, `GET /api/machines/:id/sandbox-space`, then `DELETE /api/sandboxes/:id[?force=1]` | `sandbox get --detail`, `workspace status --detail`, `machine stats --with space` (read); `sandbox remove` (`--force` with **Also unmount Workspaces and stop running commands**; a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
+| Sandbox ⋯ **Delete** → **Delete** | a Sandbox heading's ⋯, a Store's Machine tab | `GET /api/sandbox-activity?names=<sandbox>`, `GET /api/machines/:id/sandbox-space`, then `DELETE /api/sandboxes/:id[?force=1]` | `sandbox get --detail`, `workspace status --detail`, `machine stats --with space` (read); `sandbox remove` (`--force` with **Also unmount Workspaces and stop running commands**; a conversation's Sandbox: `workspace status`, `workspace commit`, `sandbox remove --force`) |
 | Run a command (Enter) | terminal pane | `POST /api/workspaces/:ws/commands` | `workspace exec` |
 | Ctrl+C | terminal pane | `POST /api/workspaces/:ws/cancel` | `workspace cancel --exec` |
 | Transcript | terminal pane | `GET /api/workspaces/:ws/commands` | — (host only) |
@@ -189,26 +187,28 @@ Pages: [Machine](machine.md) · [Sandbox](sandbox.md)
 | Host machine **Logs** tab | `… › macos-host › Logs` | `GET /api/sandboxes/host/log` | `sandbox log host` (read) |
 | Host machine **Mount a Workspace** | `… › macos-host › Overview` | `POST /api/sandboxes/host/workspaces` | `workspace mount … --host` |
 
-## Project sessions, Doctor and Logs
+## Sessions, Doctor and Logs
 
 Pages: [Conversation](conversation.md) · [Doctor](health.md) · [Logs](logs.md)
 
 | Interaction | Where | Host route or op | LayerFS call(s) |
 |---|---|---|---|
-| LayerFS tabs appear; the project-session mark | any conversation header | op `session.place` | — (host memory) |
-| Trajectory tab draws | project session › Trajectory | op `session.trajectory` | — (the session's log and its LayerFS annotations) |
+| LayerFS tabs and the picker appear | any conversation header | op `session.projects` (again on `layerfs-session` events) | — (the bindings table) |
+| A session's call binds a project | the session's bash (`"$DSH_LAYERFS_CLI"`, `$DSH_LAYERFS_SDK`) | — (the host reads the call's receipt) | the agent's own call (`branch fork`, `file write`, `file list`, …); a refused one binds nothing |
+| A project tag in the Trajectory | Trajectory › a LayerFS call line | — (makes the project active, opens Files) | the Files tab's reads |
+| Trajectory tab draws | bound session › Trajectory | op `session.trajectory` | — (the session's log and its LayerFS annotations) |
 | Turn and LayerFS-call folds, **Only LayerFS writes**, search, **Show more rows**, timeline click, context messages | Trajectory toolbar and table | — | — (view state) |
 | Inspector Payload / Result | Trajectory › a record › inspector | op `session.trajectory.record` | — (the session's log) |
 | Version chip, **Open in History** | Trajectory row or inspector | opens the History tab | the History view's reads (`branch list`, `commit list`, `commit diff`) |
-| **Fork from here** | Trajectory › a checkpoint's inspector | op `checkpoints.branch` | `branch fork` (on the fork's first turn) |
-| **Restore to here** → **Restore files** | Trajectory › a checkpoint's inspector | op `checkpoints.restore` | `workspace commit`, `branch fork` |
-| Session line, unsaved count | Files, History, Stats tabs | op `session.state` | `workspace status --detail`, `project get`, `branch list --prefix dsh.project.`, `machine get`, `store get` (read) |
-| Files tab | project session › Files | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (read) |
-| Stats tab | project session › Stats | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
-| Workspaces tab commands | project session › Workspaces | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (read, 1000 per page) |
-| Workspaces tab: what mounts the project | project session › Workspaces | `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (read), `sandbox get`, `workspace list --detail` (read) |
-| Workspaces tab machine marks | project session › Workspaces | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
-| A command's call detail | project session › Workspaces › Terminal | ops `logs.output`, `session.trajectory.record` | — (kept outputs) |
+| **Fork from here** (per entry) | Trajectory › a checkpoint's inspector | op `checkpoints.branch` | `branch fork` (`<branch>.r<n>` at the entry's head) |
+| **Restore to here** (per entry) → **Restore files** | Trajectory › a checkpoint's inspector | op `checkpoints.restore` | `branch fork` (`<branch>.r<n>` at the entry's head; the original Branch never moves) |
+| Session state (checkpoints, Workspaces) | Trajectory, Workspaces tabs | op `session.state` | `workspace status --detail`, `project get`, `machine get`, `store get` (read) |
+| Files tab | bound session › Files (active project) | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (read) |
+| Stats tab | bound session › Stats (active project) | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
+| Workspaces tab commands | bound session › Workspaces | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (read, 1000 per page) |
+| Workspaces tab: what the session mounted | bound session › Workspaces | `GET /api/projects/<key>/sandboxes` per bound project, `GET /api/sandboxes/<name>` | `sandbox list --project` (read), `sandbox get`, `workspace list --detail` (read) |
+| Workspaces tab machine marks | bound session › Workspaces | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |
+| A command's call detail | bound session › Workspaces › Terminal | ops `logs.output`, `session.trajectory.record` | — (kept outputs) |
 | A **Diagnose** button, **Check integrity**, **Run diagnostics** | Home, a machine page, a Store page, a Sandbox's ⋯ | `POST /api/doctor/runs` `{kind, name}` | `home doctor` / `machine doctor <m>` / `store doctor <s>` / `sandbox doctor <b>`, each `--detail --full --progress` |
 | Doctor bar | under the nav bar | `doctor-run` events | — (no call of its own) |
 | Doctor bar **×** | under the nav bar | — | — (local) |

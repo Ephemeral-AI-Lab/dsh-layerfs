@@ -231,6 +231,12 @@ function lines(onLine: (line: string) => void) {
   }
 }
 
+/** LayerFS's answer to a stop: its `Stopped` refusal, nothing else. */
+function stoppedOf(raw: unknown): ReturnType<typeof refusalOf> {
+  const r = refusalOf(raw)
+  return r?.error === 'Stopped' ? r : null
+}
+
 function outcome(o: { code: number | null, signal: NodeJS.Signals | null, result: unknown, refusal: any, error?: unknown, malformed: boolean, exec?: boolean }): unknown {
   if (o.error) throw new CliError('CliUnavailable', 'The configured LayerFS CLI could not be started', null, 'unavailable')
   if (o.signal || o.malformed) throw new CliError('Unknown', 'LayerFS ended without a complete result; inspect state before another action', { signal: o.signal }, 'transport-unknown')
@@ -239,7 +245,9 @@ function outcome(o: { code: number | null, signal: NodeJS.Signals | null, result
   // refusal is exit 125 *with* `{error…}` on stderr and nothing on stdout: a 125 with a result and
   // no refusal is the command's own 125.
   if (o.exec && !o.refusal && (o.result as any)?.exit_code === o.code) return o.result
-  const refusal = o.code === 125 ? refusalOf(o.refusal) : null
+  // a clean stop (SIGINT/SIGTERM honoured at a safe point) exits 130 with LayerFS's `Stopped` on stderr
+  // (layerfs-os `exit_on`); a 130 without that answer is a process that ended early: Unknown below
+  const refusal = o.code === 125 ? refusalOf(o.refusal) : o.code === 130 ? stoppedOf(o.refusal) : null
   if (refusal) throw new CliError(refusal.error, refusal.message, refusal.detail, 'refusal', refusal.fix)
   if (o.code === 2) throw new CliError('CliIncompatible', 'LayerFS rejected the command syntax; check the selected binary and capabilities', null, 'usage-incompatible')
   throw new CliError('Unknown', 'LayerFS returned no valid final result; inspect state before another action', { exit: o.code }, 'transport-unknown')
@@ -268,6 +276,22 @@ interface ExecuteOptions {
    * ended. Either way it is refused `Cancelled`.
    */
   signal?: AbortSignal
+  /**
+   * For long work that its owner stops itself (it signals the process): while
+   * the call still waits its turn (its lane or its Store), an abort takes it out
+   * of the queue and no process starts; it is refused `Stopped` with nothing
+   * committed. Once started the process is left alone.
+   */
+  waitSignal?: AbortSignal
+  /**
+   * A page's read: when long work (a job: Add project, export, a move…) holds
+   * its Store, it is refused `Busy` at once instead of waiting the whole job
+   * (a page's reads waiting minutes fill the browser's few connections, and
+   * then even a Stop can't be sent).
+   */
+  notBehindLong?: boolean
+  /** Called whenever the call has to wait its turn: behind its lane's running calls, or behind another CLI on its Store. */
+  onWait?: (why: { lane: string, running: number } | { store: string }) => void
   /** `LAYERFS_LOGS_TAG` for this call: {@link execute} sets it from the trace context, else a host tag is made. */
   tag?: string
   /** Where the call's output is collected for the output store (set by {@link logged}). */
@@ -282,11 +306,13 @@ interface Timing { at?: number, ms?: number }
 interface Capture { stdout: OutputSink, stderr: OutputSink, refusal?: unknown, exit?: number | null }
 
 const lanes = new Map<string, { active: number, waiting: (() => void)[] }>()
+/** Stores held by long work now (its Store admission key → `family call`), for {@link ExecuteOptions.notBehindLong}. */
+const longHolds = new Map<string, string>()
 /** Exclusive lanes held by the current async chain; a hold ends when its `run` settles.
  * Work started inside `run` without being awaited inherits the hold while it lasts,
  * so it must not run a CLI call on the same Store concurrently with the holder. */
 const holding = new AsyncLocalStorage<readonly { key: string, live: boolean }[]>()
-async function admit<T>(key: string, limit: number, run: () => Promise<T>, signal?: AbortSignal, queue?: { most: number, full: () => Error }): Promise<T> {
+async function admit<T>(key: string, limit: number, run: () => Promise<T>, signal?: AbortSignal, queue?: { most: number, full: () => Error }, wait?: () => void): Promise<T> {
   // Re-entrant: work awaited inside an exclusive hold (a hook nested in a held tool call)
   // runs in that hold instead of queueing behind itself.
   const outer = holding.getStore()?.filter(hold => hold.live) ?? []
@@ -298,6 +324,7 @@ async function admit<T>(key: string, limit: number, run: () => Promise<T>, signa
   if (!lane) lanes.set(key, lane = { active: 0, waiting: [] })
   if (lane.active >= limit) {
     const current = lane
+    try { wait?.() } catch { /* a listener's failure never blocks the call */ }
     await new Promise<void>((resolve, reject) => {
       const abort = () => {
         const index = current.waiting.indexOf(wake)
@@ -435,7 +462,8 @@ export const INSPECT_TIMEOUT_MS = 15_000
  * The admission lane a call takes when its caller names none. Short calls share
  * `calls`; calls that run as long as their work (VM create/start, Store
  * push/pull, backups, project init/export, Doctor, connection checks) take
- * `jobs`; Workspace commands (terminals) take `exec`; `workspace cancel` its own;
+ * `jobs`, except starting and stopping machines and Sandboxes, which take
+ * `machines` (so exports and backups never hold up opening a session); Workspace commands (terminals) take `exec`; `workspace cancel` its own;
  * machine probes ({@link PROBES}) take `probes`; monitoring reads
  * ({@link INSPECT_CALLS}) take `inspect`. So a page's short reads are
  * never queued behind long work or behind probes of an unreachable machine,
@@ -447,6 +475,7 @@ export function laneOf(argv: readonly string[]): Lane {
   if (INSPECT_CALLS.has(`${family}.${call}`)) return INSPECT_LANE
   if (family === 'workspace' && call === 'cancel') return { name: 'cancel', limit: 4 }
   if (family === 'workspace' && call === 'exec') return { name: 'exec', limit: 8 }
+  if (MACHINE_CALLS.has(`${family}.${call}`)) return { name: 'machines', limit: 4 }
   if (family === 'doctor' || LONG_CALLS.has(`${family}.${call}`)) return { name: 'jobs', limit: 4 }
   if (PROBES.has(`${family}.${call}`)) return { name: 'probes', limit: 4 }
   return { name: 'calls', limit: 4 }
@@ -458,6 +487,9 @@ const LONG_CALLS = new Set([
   'backup.connect', 'backup.create', 'backup.restore',
   'sandbox.create', 'sandbox.remove',
 ])
+
+/** Long calls that start or end a machine or Sandbox: their own lane ({@link laneOf}). */
+export const MACHINE_CALLS = new Set(['machine.create', 'machine.start', 'machine.stop', 'machine.update', 'machine.remove', 'sandbox.create', 'sandbox.remove'])
 
 /** Signal a CLI's whole process group (it was spawned detached), else the process itself. */
 function signalGroup(child: ChildProcess, kill: (signal: NodeJS.Signals) => boolean, signal: NodeJS.Signals): boolean {
@@ -544,11 +576,16 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     full: () => new CliError('Busy', `${chosen.limit} ${chosen.name} reads are running and ${chosen.queue} are waiting on this host; read again in a moment`, { lane: chosen.name, running: chosen.limit, queued: chosen.queue }),
   }
   const cancelled = () => new CliError('Cancelled', 'The read was dropped: nobody waits for its answer')
+  // long work stopped while it waited its turn: no process ever started, so nothing changed
+  const waitSignal = signal ? undefined : options.waitSignal
+  const unstarted = () => new CliError('Stopped', 'Stopped before it started: it was still waiting its turn', { phase: null, committed: false }, 'refusal')
+  const queued = signal ?? waitSignal
   const gated = gateOf(spec, argv, options)
   if (gated) return gated.then(() => executeRaw(spec, argv, { ...options, gated: true }))
   // A waiter dropped from a queue (its lane's or its Store's) is refused like a dropped running read.
   const dropped = (error: unknown): never => {
     if (signal?.aborted && !(error instanceof CliError)) throw cancelled()
+    if (waitSignal?.aborted && !(error instanceof CliError)) throw unstarted()
     throw error
   }
   const launch = () => admit(`${spec.cli}:${chosen.name}`, chosen.limit, () => new Promise<unknown>((resolve, reject) => {
@@ -576,6 +613,7 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     try { options.beforeSpawn?.() } catch (error) { reject(error); return }
     // Dropped while it waited for the lane (the waiter was already woken): no process starts.
     if (signal?.aborted) { reject(cancelled()); return }
+    if (waitSignal?.aborted) { reject(unstarted()); return }
     // Its own process group, so a timeout or shutdown ends the CLI's helpers with it;
     // `child.kill` signals that group for every holder (shutdown).
     const child = spawn(spec.cli, jsonWords(argv), {
@@ -635,14 +673,24 @@ function executeRaw(spec: CliSpec, argv: readonly string[], options: ExecuteOpti
     child.once('close', (code, signal) => settle(code, signal))
     try { options.onSpawn?.(child) } catch { malformed = true; child.kill('SIGTERM') }
     child.stdin?.end(options.input)
-  }), signal, full).catch(dropped)
+  }), queued, full, () => options.onWait?.({ lane: chosen.name, running: chosen.limit })).catch(dropped)
   // One CLI process per Store at a time, reads and writes alike, for every caller in this host
   // (presets, routes, sessions). Two processes on one Store fail in LayerFS: a lease claim deletes a
   // neighbour's lease file that its exiting owner already removed (`Os NotFound`), and on macOS a
   // second SQLite opener meets `Busy` with no writer lane or busy handler (some after an effect).
   const store = options.storeRead ?? storeOfCall(argv)
+  if (!store) return launch()
+  const storeKey = JSON.stringify(['store', spec.home, store])
+  const held = longHolds.get(storeKey)
+  if (held && options.notBehindLong) return Promise.reject(new CliError('Busy', `${store} is busy: ${held} is running on it; read it again when it ends`, { store, running: held }, 'refusal'))
+  // long work marks its Store while it holds it, so a page's read of it is answered at once (notBehindLong)
+  const long = chosen.name === 'jobs' || chosen.name === 'machines'
+  const run = !long ? launch : async () => {
+    longHolds.set(storeKey, argv.slice(0, 2).join(' '))
+    try { return await launch() } finally { longHolds.delete(storeKey) }
+  }
   // A call waiting here for its Store is dropped when its signal aborts, as one waiting in its lane is.
-  return store ? admit(JSON.stringify(['store', spec.home, store]), 1, launch, signal).catch(dropped) : launch()
+  return admit(storeKey, 1, run, queued, undefined, () => options.onWait?.({ store })).catch(dropped)
 }
 
 /**
@@ -801,10 +849,11 @@ export function client(spec: CliSpec): Lfs {
             const last = args.at(-1), slot = entry.args[args.length - 1]
             if (args.length > entry.args.length || (isPlain(last) && slot?.kind !== 'json')) options = args.pop() ?? {}
             if (!isPlain(options) || args.length > entry.args.length) throw invalid('Invalid LayerFS arguments')
-            // SDK-only options, never CLI flags: the spawn callback, the call's time budget, and (monitoring or abortable reads) the caller's abort signal.
+            // SDK-only options, never CLI flags: the spawn callback, the call's time budget, (monitoring or abortable reads) the caller's abort signal, and (long work) the wait hook and the signal that stops it while it waits.
             const inspect = INSPECT_CALLS.has(`${family}.${call}`)
             const takesSignal = inspect || ABORTABLE_READS.has(`${family}.${call}`)
-            const local = new Set(takesSignal ? ['on_spawn', 'timeout_ms', 'signal'] : ['on_spawn', 'timeout_ms'])
+            const long = family === 'doctor' || LONG_CALLS.has(`${family}.${call}`)
+            const local = new Set([...(takesSignal ? ['on_spawn', 'timeout_ms', 'signal'] : ['on_spawn', 'timeout_ms']), ...(long ? ['on_wait', 'wait_signal'] : [])])
             // the 2.0 global options: `detail` (the long form) and `with` (sections the row lists)
             const { detail, with: sections, ...own } = options
             options = own
@@ -822,6 +871,7 @@ export function client(spec: CliSpec): Lfs {
               if (option?.kind === 'bool' && value != null && typeof value !== 'boolean') throw invalid(`${name} must be true or false`)
               if (name === 'timeout_ms') { if (value != null && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0)) throw invalid('timeout_ms must be a nonnegative integer'); continue }
               if (name === 'signal' && takesSignal) { if (value != null && !(value instanceof AbortSignal)) throw invalid('signal must be an AbortSignal'); continue }
+              if (name === 'wait_signal' && long) { if (value != null && !(value instanceof AbortSignal)) throw invalid('wait_signal must be an AbortSignal'); continue }
               if ((option?.kind === 'function' || local.has(name)) && value != null && typeof value !== 'function') throw invalid(`${name} must be a function`)
               if (typeof value === 'number' && (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value)))) throw invalid(`${name} must preserve exact numeric values`)
               // 2.0 (CUT): an exec's env is an object of names to text; a list of `K=V` or a text is refused, so it is not sent
@@ -868,10 +918,14 @@ export function client(spec: CliSpec): Lfs {
             const timeout: number | undefined = opts.timeout_ms ?? (!read ? undefined : PROBES.has(`${family}.${call}`) ? PROBE_TIMEOUT_MS : READ_TIMEOUT_MS)
             const abortSignal = takesSignal ? (opts.signal as AbortSignal | undefined) : undefined
             const storeRead = read && args[0] && (entry.args[0]?.kind === 'project' || family === 'store') ? String(args[0]).split('/')[0] : undefined
+            // a page's read never waits behind long work on its Store
+            const fromPage = read && pageReads.getStore() === true
             const invoke = () => execute(spec, words, {
               input, read, storeRead, timeout: timeout || undefined, signal: abortSignal,
+              ...(fromPage ? { notBehindLong: true } : {}),
               onProgress: opts.on_progress,
               onSpawn: (child) => opts.on_spawn?.(child.pid),
+              ...(long ? { waitSignal: opts.wait_signal ?? undefined, onWait: opts.on_wait } : {}),
             })
             if (!read) {
               writes++

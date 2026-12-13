@@ -2,14 +2,13 @@
  * Files and History conversation views (docs/specs/sessions-bind-by-use.md
  * §3): the active project of the root session (the picker's choice, else the
  * first one bound) in the shared file views. Files opens on the session's
- * newest written Branch of that project, else `main`; History shows the
- * session's own Branches by default.
+ * newest written Branch of that project, else `main`; History shows every
+ * Branch, opening on the session's own.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 
 import type { LayerfsApi } from '../api.ts'
-import { callerMatches, dshCallerTree } from '../../shared/logs.ts'
 import { ErrorState, Loading } from '../files/States.tsx'
 import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory } from '../files/ProjectHistory.tsx'
@@ -62,7 +61,7 @@ export interface ViewOwner {
 
 /** The Machines face without its live hooks (the slot binds those). */
 export type MachinesBase = Omit<MachinesPageProps, MachineHook>
-type MachineHook = 'useMachines' | 'useStartups' | 'useRuntime' | 'useConnected' | 'useCreations'
+type MachineHook = 'useMachines' | 'useRuntime' | 'useConnected' | 'useCreations'
 
 export type ViewProps = ViewInjected & ViewOwner & Partial<Pick<MachinesPageProps, MachineHook>>
 
@@ -205,13 +204,11 @@ export function HistoryView(props: ViewProps): ReactNode {
   // The Trajectory tab opens a version here: `{project, branch, commit}`.
   const [focus, n] = useFocus(HISTORY_VIEW, props, ps)
   const name = useSessionName(sessions)
-  const tree = dshCallerTree(ps.root)
   return (
     <AuthorNames name={name}>
     <ProjectGate ps={ps} t={t}>
       {(active) => {
         const pinned = focus && (!focus.project || focus.project === active.project) ? focus : null
-        const mine = new Set(active.branch ? [active.branch] : [])
         return (
           <div className={css.frame}>
             <ProjectHead ps={ps} t={t} label={t('tabHistory')} />
@@ -219,8 +216,6 @@ export function HistoryView(props: ViewProps): ReactNode {
               {/* keyed by the session's newest Branch too, like Files: a new task Branch (or a restore) opens there */}
               <ProjectHistory key={`${active.project}:${n}:${openingBranch(active)}`} api={api} project={active.project} t={t} tick={ps.contentTick}
                 initialBranch={pinned?.branch ?? active.branch ?? undefined} initialCommit={pinned?.commit}
-                // "by this session", on by default: the Branches the session wrote, or holding a Commit by one of its callers
-                sessionFilter={{ label: t('historyBySession'), keep: (branch, commits) => mine.has(branch) || commits.some((c) => callerMatches(c.caller ?? undefined, tree)) }}
                 onOpenFile={openView ? (branch, path, pin) => openView(FILES_VIEW, JSON.stringify({ project: active.project, branch, path, commit: pin })) : undefined} />
             </div>
           </div>

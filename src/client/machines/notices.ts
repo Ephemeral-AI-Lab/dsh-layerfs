@@ -5,6 +5,12 @@
  */
 import type { MachinesKey } from './locale.ts'
 import { busyWordOf, opWords, sandboxGone, sandboxStores, sandboxesOn, unreadableRecord, type AvailableView, type MachineInfo, type SandboxInfo, type SdkOperation, type StateLook } from './model.ts'
+import type { CallWords } from '../ui/CallProgress.tsx'
+
+/** A host call's words (CallProgress) from Machines' dictionary: `stop` names what its Stop stops; `cantStop` why it can't once LayerFS runs it. */
+export const machineCallWords = (t: (key: MachinesKey, params?: Record<string, string>) => string, stop: string, cantStop: MachinesKey = 'callCantStopCheck'): CallWords => ({
+  waiting: t('callWaiting'), stop, stopping: t('jobStopping'), cantStop: t(cantStop), elapsed: (time) => t('callElapsed', { time }),
+})
 
 /** A name from a refusal's list entry: a string, or `{ name }` / `{ sandbox }`. */
 const nameOf = (x: unknown): string | null => {

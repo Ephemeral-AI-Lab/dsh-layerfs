@@ -269,22 +269,30 @@ try {
   const row = home.locator(`[data-project="${A}"] [role=row]`).first()
   await row.waitFor({ timeout: 20000 })
   await row.click()
-  const peekRows = page.locator(`[data-project-peek="${A}"] [data-peek-list="sessions"] [data-session]`)
-  const peekIds = async () => peekRows.evaluateAll((els) => els.map((e) => e.getAttribute('data-session')))
-  await until('the Peek lists the newest caller first', async () => (await peekIds())[0] === reader.sessionId, 20000)
-  assert.ok((await peekIds()).includes(sid), 'the binding session is listed')
+  // the row opens the project page; its Sessions tab lists them
+  const sessionsTab = async () => {
+    const views = page.getByRole('tablist', { name: 'Project views' })
+    await views.waitFor({ timeout: 20000 })
+    await views.getByRole('tab', { name: 'Sessions', exact: true }).click()
+  }
+  await sessionsTab()
+  const listRows = page.locator(`[data-project-sessions="${A}"] [data-session]`)
+  const listIds = async () => listRows.evaluateAll((els) => els.map((e) => e.getAttribute('data-session')))
+  await until('the Sessions tab lists the newest caller first', async () => (await listIds())[0] === reader.sessionId, 20000)
+  assert.ok((await listIds()).includes(sid), 'the binding session is listed')
   // A later call by the first session moves it to the top.
   await openSession(sid)
   ok(await runTurn(page, { message: `bash: ${L} file read ${A} task-a /alpha.txt`, newSession: false }), 'second read')
   await until('the newest caller moves first', async () => (await order())[0] === sid, 20000)
   await openPanel(page, 'LayerFS')
-  // A call that moves no binding sends no session event: the Peek shows the new order on its next read (opened again).
+  // A call that moves no binding sends no session event: the tab shows the new order on its next read (opened again).
+  if (await crumb.count()) await crumb.first().click()
   await home.getByRole('tab', { name: /^Projects\b/ }).first().click()
   await row.waitFor({ timeout: 20000 })
-  if (await page.locator(`[data-project-peek="${A}"]`).count()) { await row.click(); await page.locator(`[data-project-peek="${A}"]`).waitFor({ state: 'detached', timeout: 10000 }) }
   await row.click()
-  await until('the Peek follows', async () => (await peekIds())[0] === sid, 30000)
-  await page.screenshot({ path: join(dev, 'e2e-sessions-peek.png') })
+  await sessionsTab()
+  await until('the Sessions tab follows', async () => (await listIds())[0] === sid, 30000)
+  await page.screenshot({ path: join(dev, 'e2e-sessions-tab.png') })
 
   assert.deepEqual(logs.filter((line) => !/Failed to load resource/.test(line)), [], 'no page errors')
   console.log(`\nE2E PASS: e2e-sessions (${Math.round((Date.now() - started) / 1000)} s)`)

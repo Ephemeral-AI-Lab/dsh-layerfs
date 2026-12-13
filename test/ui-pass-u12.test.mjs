@@ -112,7 +112,8 @@ test('R FAIL 1: docker\'s card and page offer the chain, never Run diagnostics; 
   // FixAction drives the steps itself: one attempt each, the step it is at, the first refusal ends it
   const ui = src('src/client/ui/index.tsx')
   const fa = ui.slice(ui.indexOf('export function FixAction'), ui.indexOf('/** The words a refusal needs'))
-  assert.match(fa, /for \(let i = 0; i < steps\.length; i\+\+\) \{ setAt\(i\); await runner\.run\(steps\[i\]!\) \}/)
+  // each step in order, one run each; a step that is a host call (prune, attach) sends its id (host-calls.test.mjs)
+  assert.match(fa, /for \(let i = 0; i < steps\.length; i\+\+\) \{\n\s+setAt\(i\)\n\s+const draw = [^\n]+\n\s+if \(!draw\) \{ await runner\.run\(steps\[i\]!\); continue \}\n\s+setDrawing\(\(\) => draw\)\n\s+try \{ await runner\.run\(steps\[i\]!, hc\.begin\(\)\) \}/)
   assert.match(fa, /runner\.step\?\.\(at \+ 1, steps\.length, steps\[at\]!\)/)
   assert.match(fa, /const removes = removesSomething\(fix\)/)
   assert.match(fa, /if \(armedFor !== line\)/, 'an armed confirm never runs a different line')
@@ -128,9 +129,9 @@ test('R FAIL 1: docker\'s card and page offer the chain, never Run diagnostics; 
 
 test('R FAIL 1: a chain\'s host calls run in order, one attempt each, and stop at the first refusal', async () => {
   const calls = []
-  const api = { call: async (method, path) => { calls.push(`${method} ${path}`); if (path.includes('/machines/')) throw Object.assign(new Error('refused'), { code: 'InUse' }) } }
+  const api = { call: async (method, path) => { calls.push(`${method} ${path}`); if (path.includes('/machine-jobs')) throw Object.assign(new Error('refused'), { code: 'InUse' }) } }
   await assert.rejects(M.fixCall(api, M.doc.runnableFix(CHAIN)), /refused/)
-  assert.deepEqual(calls, ['DELETE /api/stores/sim-website-0cefe19cfdbb6fe8d224?confirm=sim-website-0cefe19cfdbb6fe8d224', 'DELETE /api/machines/docker'])
+  assert.deepEqual(calls, ['DELETE /api/stores/sim-website-0cefe19cfdbb6fe8d224?confirm=sim-website-0cefe19cfdbb6fe8d224', 'POST /api/machine-jobs'])
   calls.length = 0
   const failing = { call: async (method, path) => { calls.push(`${method} ${path}`); throw new Error('first refused') } }
   await assert.rejects(M.fixCall(failing, M.doc.runnableFix(CHAIN)), /first refused/)
@@ -315,8 +316,10 @@ test('F7: the "close its Sandbox first" panel follows the Sandbox list and goes 
   assert.deepEqual(M.notices.inUseNow(refusal, []), { names: [], cleared: true })
   assert.equal(M.notices.inUseNow({ code: 'Busy', message: 'x' }, []), null)
   const detail = src('src/client/machines/MachineDetail.tsx')
-  assert.match(detail, /const held = lastError !== null \? inUseNow\(lastError, sandboxesOn\(view, m\)\.map\(\(b\) => b\.name\)\) : null/)
-  assert.match(detail, /const error = held\?\.cleared \? null : lastError/)
+  // the refusal of a press here, or of the stop job its confirm left running
+  assert.match(detail, /const shownError = lastError \?\? jobError/)
+  assert.match(detail, /const held = shownError !== null \? inUseNow\(shownError, sandboxesOn\(view, m\)\.map\(\(b\) => b\.name\)\) : null/)
+  assert.match(detail, /const error = held\?\.cleared \? null : shownError/)
 })
 
 test('F11: a failed job\'s notice goes after a later success on its Store, or when the Store is gone', () => {
@@ -397,7 +400,7 @@ test('F14: a stats read from before the machine\'s last start is not shown as it
     setTimeout(() => {
       assert.ok(reads > before, 'refresh polled now')
       poller.dispose()
-      assert.match(src('src/client/machines/controller.ts'), /status: 'success', endedAt: Date\.now\(\), \.\.\.\(result \? \{ result \} : \{\}\) \}\)\)\n\s+\/\/ a started machine's facts changed: read its stats now \(F14\)\n\s+this\.metrics\.refresh\(\)/)
+      assert.match(src('src/client/machines/controller.ts'), /\/\/ a started machine's facts changed: read its stats now \(F14\)\n\s+if \(started\?\.outcome === 'succeeded'\) this\.metrics\.refresh\(\)/)
       assert.match(src('src/client/machines/MachineStats.tsx'), /sinceStart\(statsReadOf\(snapshot, m\.name\), startedAt\)/)
       resolve()
     }, 10)
@@ -495,15 +498,10 @@ test('R1 F6: a broken PostgreSQL Store makes its sessions unavailable (owner Q-R
   assert.match(tab, /const down = sessionsUnavailable\(store\)/)
   assert.match(tab, /disabled=\{down \|\| start\.busy\}/)
   const table = src('src/client/storage/ProjectTable.tsx')
-  // the project's Peek: every session line is off while the Store is down, and so is its New session
-  // (an ordinary DSH session with a draft naming the project; docs/specs/sessions-bind-by-use.md §5)
-  assert.match(table, /const down = sessionsUnavailable\(store\)/)
-  assert.match(table, /<PeekItem key=\{x\.sessionId\} icon=\{[^\n]*\} disabled=\{down\} onClick=\{\(\) => openSession\(x\.sessionId\)\}/)
-  assert.match(table, /disabled=\{down \|\| fresh\.busy\}/)
   assert.doesNotMatch(table, /openProjectSession/)
   assert.match(table, /store: \{ name: s\.name, kind: s\.kind, state: s\.state \}/)
   // the Store page's own projects table has no session controls (Store page design, 2026-12-11)
-  assert.match(src('src/client/storage/StorePage.tsx'), /<StoreProjectRows s=\{s\}/)
+  assert.match(src('src/client/storage/StoreOverview.tsx'), /<StoreProjectRows s=\{s\}/)
 })
 
 test('R1 F3: New project offers a PostgreSQL Store only running, not-broken machines that run PostgreSQL Sandboxes', () => {
@@ -635,7 +633,7 @@ test('every machine start/stop/restart press sits behind the press guard (no exc
     ['src/client/storage/dialogs.tsx', /<StartFirst names=\{stopped\} start=\{\((?:m|name)\) => startMachine\(api, (?:m|name)\)\}/],
     ['src/client/machines/MachineImages.tsx', /disabled=\{restarting\.pending !== null \|\| restartGuard\.settling\} aria-disabled=\{restartGuard\.settling \|\| undefined\} onClick=\{restartGuard\(\(\) => void restarting\.restart\(\)\)\}/],
     ['src/client/machines/ImageMenu.tsx', /if \(id === RESTART\) \{ restartGuard\(\(\) => void restarting\.restart\(\)\)/],
-    ['src/client/machines/parts.tsx', /const guard = usePressGuard\(`force-stop:\$\{m\.name\}:\$\{m\.state\}`\)[\s\S]{0,600}?run\('stop', \{ kind: 'stop', name: m\.name, force: true \}, \{ rethrow: true \}\)/],
+    ['src/client/machines/parts.tsx', /const guard = usePressGuard\(`force-stop:\$\{m\.name\}:\$\{m\.state\}`\)[\s\S]{0,600}?run\('stop', \{ kind: 'stop', name: m\.name, force: true, background: true \}, \{ rethrow: true \}\)/],
   ]
   for (const [file, re] of sites) assert.match(src(file), re, file)
   const dialogs = src('src/client/storage/dialogs.tsx')

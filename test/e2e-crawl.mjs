@@ -24,13 +24,12 @@
 // A self-test first plants an unnamed button/dialog, a duplicate id and an overflowing
 // element and exits 2 if any check misses them. Runtime: about 1.7 min per size×scheme
 // (62 views on the seed), ~7 min for the default 4; narrow with --sizes/--schemes.
-// Views: the Overview and its Add dialogs, the project side panel (Peek) with its
-// Sessions, each Store, machine, Sandbox and project page (Files, History,
+// Views: the Overview and its Add dialogs, each Store, machine, Sandbox and project page (Files, History,
 // Workspaces, Sessions, Stats, their menus; the Sessions tab lists the seeded
 // session, and New session is only seen, never pressed), Logs, Settings, and the seeded session's tabs:
 // Chat, the LayerFS Trajectory, Files, History, Workspaces and Stats (its two
 // levels), the project picker open on each project tab, and switching it.
-// Panels (for --only): resources, peek, store, machine, sandbox, project, logs,
+// Panels (for --only): resources, store, machine, sandbox, project, logs,
 // settings, conversation.
 import { fileURLToPath } from 'node:url'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -440,7 +439,7 @@ if (!session) {
     if (row) { session = row.sessionId; break }
   }
 }
-/** The session's projects in first-use order (the picker's rows), and its first one (the Peek that lists it). */
+/** The session's projects in first-use order (the picker's rows), and its first one (whose Sessions tab lists it). */
 const sessionProjects = session ? (await seedOp('session.projects', { sessionId: session })).projects.filter((p) => p.state !== 'removed').map((p) => p.project) : []
 const sessionProject = sessionProjects[0] ?? projects[0]
 if (!sessionProject) {
@@ -592,34 +591,20 @@ view('logs', 'Logs client menu', async () => { await centerPage('Logs'); await o
 view('settings', 'Settings opens the setup modal', async () => { await centerPage('Settings'); await page.locator('[data-setup-modal]').waitFor(); await page.keyboard.press('Escape'); await page.locator('[data-setup-modal]').waitFor({ state: 'detached' }) })
 view('settings', 'Setup modal runtime picker', async () => { await centerPage('Settings'); const m = page.locator('[data-setup-modal]'); await m.waitFor(); await m.getByRole('button', { name: 'Change version' }).click(); await m.getByRole('button', { name: 'Use this build' }).waitFor(); await page.keyboard.press('Escape') })
 
-// The project side panel (Peek) on the Overview's Projects: its figures, Sessions and Workspaces.
-/** The Overview's Projects with `project` in the Peek (a row's Enter opens it, as its click does). */
-const peekProject = async (project) => {
+// A project's Sessions, the way a person reaches them: its Home row opens the project page, then the Sessions tab.
+/** The project page's Sessions list for `project` (store/name), opened from its Home row. */
+const sessionsOf = async (project) => {
   await overviewTab('Projects')
-  const peek = page.locator(`[data-project-peek="${project}"]`).first()
-  // Home keeps its Peek open across tabs and visits (peek-memory), and Enter on the peeked row closes it.
-  await sleep(300)
-  if (!(await peek.isVisible().catch(() => false))) {
-    const row = editor().locator(`[data-project="${project}"] [role=row]`).first()
-    await row.waitFor()
-    await row.focus()
-    await page.keyboard.press('Enter')
-  }
-  await peek.waitFor()
-  return peek
+  const row = editor().locator(`[data-project="${project}"] [role=row]`).first()
+  await row.waitFor()
+  await row.click()
+  const views = page.getByRole('tablist', { name: 'Project views' })
+  await views.waitFor()
+  await views.getByRole('tab', { name: 'Sessions', exact: true }).click()
+  const list = page.locator(`[data-project-sessions="${project}"]`).first()
+  await list.waitFor({ timeout: 15000 })
+  return list
 }
-view('peek', `project peek ${sessionProject}`, async () => {
-  const peek = await peekProject(sessionProject)
-  const sessions = peek.locator('[data-peek-list=sessions]')
-  await sessions.waitFor()
-  if (session) {
-    // Content check: a session bound by use is listed under each project it used.
-    const listed = sessions.locator(`[data-session="${session}"]`)
-    await listed.first().waitFor({ timeout: 8000 }).catch(() => {})
-    if (!(await listed.count())) report('fail', 'content', `peek-sessions|${sessionProject}`, `the ${sessionProject} side panel does not list session ${session} under Sessions`)
-  }
-})
-if (sessionProjects[1]) view('peek', `project peek ${sessionProjects[1]}`, () => peekProject(sessionProjects[1]))
 
 // The bound session: DSH's Chat, then this plugin's tabs (docs/specs/sessions-bind-by-use.md §3).
 /** Open a conversation tab by name: its tab when shown, or its row in the More menu when the strip folds it. */
@@ -630,14 +615,14 @@ const openTab = async (name) => {
   await more.click()
   await page.getByRole('menuitem', { name, exact: true }).first().click()
 }
-/** The seeded session on screen (opened from its project's side panel, the way a person does), on `tab`. */
+/** The seeded session on screen (opened from its project's Sessions tab, the way a person does), on `tab`. */
 const openSession = async (tab) => {
   await escapeAll()
   const current = await page.evaluate(() => window.__dshLayerfs?.selectedSessionId?.() ?? null)
   const shown = current === session && await page.getByRole('tab', { name: 'Chat', exact: true }).first().isVisible().catch(() => false)
   if (!shown) {
-    const peek = await peekProject(sessionProject)
-    await peek.locator(`[data-session="${session}"]`).first().click()
+    const list = await sessionsOf(sessionProject)
+    await list.locator(`[data-session="${session}"]`).first().click()
     await page.getByRole('tab', { name: 'Chat', exact: true }).first().waitFor({ timeout: 20000 })
     // The project tabs follow the session's bindings (one `session.projects` read).
     await page.getByRole('tab', { name: 'Files', exact: true }).or(page.getByRole('button', { name: 'More conversation views' })).first().waitFor({ timeout: 20000 })

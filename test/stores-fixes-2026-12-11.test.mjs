@@ -299,10 +299,9 @@ test('24, 26/27, 38/40: a Store\'s machine row says why it can\'t be detached, c
   const page = src('src/client/storage/StoragePage.tsx')
   assert.match(page, /detach: \(machine\) => setDialog\(\{\s*kind: 'confirm', title: t\('detachTitle'/, 'Detach is confirmed')
   assert.match(page, /say\(t\('toastDetached'/)
-  const machines = src('src/client/storage/StoreMachines.tsx')
-  assert.match(machines, /data-detach-blocked=\{name\}>\{busy\}/, 'the reason is in the row')
+  const machines = src('src/client/storage/StoreOverview.tsx')
+  assert.match(machines, /const busy = pg \? detachBlocked\(boxes\.length, name, t\) : null/, 'the reason is Detach\'s own tip')
   assert.doesNotMatch(machines, /project=\{s\.projects\[0\]/, 'no Sandbox named after an arbitrary project')
-  assert.match(machines, /onCreated=\{\(input\) => setMade/)
 })
 
 test('28: Add machine says a taken name as it is typed and keeps Create off; the VM being made is not one of "your other VMs"', async () => {
@@ -325,8 +324,9 @@ test('28: Add machine says a taken name as it is typed and keeps Create off; the
     assert.match(dialog, /<RoomLine view=\{view\} machines=\{others\}/)
     const making = [...machines, { name: 'lima2', platform: 'lima', cpus: 2, memory: 4 * 2 ** 30 }]
     assert.equal(A.roomOf({ cpus: 8, memory: 16 * 2 ** 30, diskFree: null }, making.filter((m) => m.name !== 'lima2'), { cpus: 2, memory: null, disk: null }).others.count, 1)
-    // the keep-open note is its own line, not in the sticky actions row
-    assert.match(dialog, /\{busy && <p className=\{css\.muted\} role="status" data-keep-open="">/)
+    // the create is a host job: no keep-open note; Close is never disabled (docs/specs/progress-and-stop.md §3A)
+    assert.doesNotMatch(dialog, /keepOpen|data-keep-open/)
+    assert.match(dialog, /data-add-machine-close="" onClick=\{busy \? onClose : onCancel\}/)
   } finally { rmSync(o, { recursive: true, force: true }) }
 })
 
@@ -363,8 +363,6 @@ test('87: Lima\'s mark is the "L" cut out of a tile in its blue, not a bare lett
 
 test('38: counts in the stores area have a form for one (no "1 merges", "+1 machines", "1 projects will")', () => {
   const uses = (file, one, many) => assert.match(src(file), new RegExp(`=== 1 \\? '${one}' : '${many}'`), `${file}: ${many}`)
-  uses('src/client/storage/ProjectTable.tsx', 'pkMergesOne', 'pkMergesN')
-  uses('src/client/storage/StoreRows.tsx', 'pkUsedByOne', 'pkUsedBy')
   uses('src/client/storage/StoreRows.tsx', 'rowMoreMachinesOne', 'rowMoreMachines')
   uses('src/client/storage/StoragePage.tsx', 'pgDisconnectBodyOne', 'pgDisconnectBody')
 })

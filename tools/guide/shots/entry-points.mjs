@@ -1,56 +1,37 @@
-// Shots for docs/guide/entry-points.md: every place LayerFS shows outside Center (sidebar row, Workspaces
-// switch, the LayerFS view of the sidebar, New Session project control, project dialog, Set up LayerFS).
-// Read only on the shared home: menus and dialogs are opened and closed (the runner presses Escape), and
-// no project is chosen for a draft. The project used is t5-site (Store tutorial on docker), which has
-// sessions on this DSH.
+// Shots for docs/guide/entry-points.md: every place LayerFS shows outside Center (the sidebar row, a bound
+// session's project picker and tabs, the project dialog, Set up LayerFS).
+// Read only: menus and dialogs are opened and closed (the runner presses Escape); nothing is created.
+// GUIDE_SESSION: the guide fixture's session "Handbook notes" (tools/guide/fixture-session.mjs), bound by
+// use to guide-notes/handbook and demo-starter/bookshelf.
 //   DSH_LAYERFS_DEV_DIR=<dev dir> node tools/guide/shoot.mjs tools/guide/shots/entry-points.mjs [--only <file>]
-const PROJECT = 't5-site'
+const SESSION = process.env.GUIDE_SESSION ?? 'session-b695b5a6-f2f8-4db8-af63-3aa9085133d9'
 const panels = (p) => p.getByRole('navigation', { name: 'Global panels' })
-const sw = (p) => p.locator('[data-layerfs-view-switch]').first()
-const lfsView = (p) => p.locator('[data-layerfs-workspaces-view]').first()
-const chip = (p) => p.getByRole('button', { name: /^LayerFS project:/ })
+const picker = (p) => p.locator('[data-project-picker]').first()
 const dialog = (p) => p.getByRole('dialog').last()
 const menu = (p) => p.getByRole('menu').last()
-const toggle = (p) => lfsView(p).getByRole('button', { name: `Toggle conversations in ${PROJECT}` })
+const sessionRow = (p) => p.locator(`[role=treeitem][data-row-key="session:${SESSION}"]`).first()
 
-/** The sidebar's Workspaces list in LayerFS view (true) or DSH view (false). */
-async function view(page, h, layerfs) {
-  await h.dismiss()
-  if (!(await sw(page).isVisible().catch(() => false))) {
-    const projects = page.getByRole('button', { name: 'LayerFS Projects', exact: true })
-    if (await projects.isVisible().catch(() => false)) await projects.click()
-    await sw(page).waitFor({ timeout: 15000 })
-  }
-  const isLfs = (await sw(page).getAttribute('aria-label')) === 'Show DSH workspaces'
-  if (isLfs !== layerfs) { await sw(page).click(); await h.wait(2500) }
+/** The fixture session on its Trajectory tab, the sidebar open. */
+async function session(page, h) {
+  await h.session(SESSION)
+  const opener = page.getByRole('button', { name: 'Open sidebar', exact: true })
+  if (await opener.first().isVisible().catch(() => false)) { await opener.first().click(); await h.wait(600) }
+  await picker(page).waitFor({ timeout: 20000 })
+  await h.tab('Trajectory')
+  await h.wait(2000)
+  await page.mouse.move(2, 600)
 }
 
-/** The New Session page (DSH's blank draft) with the project control on its row. */
-async function draft(page, h) {
-  await view(page, h, false)
-  if (!(await chip(page).isVisible().catch(() => false))) { await page.getByRole('button', { name: 'New Session' }).first().click(); await h.wait(2000) }
-  await chip(page).waitFor({ timeout: 15000 })
-}
-
-/** LayerFS view with t5-site's conversations open and its row hovered (its actions show on hover). */
-async function projectRow(page, h) {
-  await view(page, h, true)
-  await toggle(page).waitFor({ timeout: 20000 })
-  if ((await toggle(page).getAttribute('aria-expanded')) !== 'true') await toggle(page).click()
-  await h.wait(2500)
-  await toggle(page).hover(); await h.wait(600)
-}
-
-/** The LayerFS view's + menu, then one of its items. */
-async function newMenu(page, h, item) {
-  await view(page, h, true)
-  await page.getByRole('button', { name: 'New session or project' }).click(); await h.wait(500)
-  if (item) { await page.getByRole('menuitem', { name: item }).click(); await h.wait(2500) }
+/** Center's Add menu, then one of its items. */
+async function addMenu(page, h, item) {
+  await h.home()
+  await page.getByRole('button', { name: 'Add', exact: true }).first().click(); await h.wait(500)
+  if (item) { await page.getByRole('menuitem', { name: item, exact: true }).click(); await h.wait(2500) }
 }
 
 /** The project dialog in New project mode, its form drawn. */
 async function newProject(page, h) {
-  await newMenu(page, h, 'New project')
+  await addMenu(page, h, 'New project')
   await dialog(page).getByRole('tablist', { name: 'Kind of Store' }).waitFor({ timeout: 20000 })
   await h.wait(1000)
 }
@@ -79,105 +60,21 @@ async function setup(page, h) {
 export default [
   {
     file: 'entry-sidebar',
-    run: draft,
+    run: session,
     callouts: [
       (p) => panels(p).getByRole('button', { name: 'LayerFS', exact: true }),
-      (p) => sw(p),
-      (p) => chip(p),
+      sessionRow,
+      picker,
+      (p) => p.getByRole('tab', { name: 'Trajectory', exact: true }).first().locator('xpath=ancestor::*[@role="tablist"][1]'),
     ],
   },
   {
-    file: 'entry-hero-menu',
-    run: async (page, h) => { await draft(page, h); await chip(page).click(); await menu(page).waitFor(); await h.wait(1500) },
-    callouts: [(p) => menu(p)],
-  },
-  {
-    file: 'entry-layerfs-view',
-    run: projectRow,
+    file: 'entry-picker',
+    run: async (page, h) => { await session(page, h); await picker(page).click(); await menu(page).waitFor(); await h.wait(800) },
     callouts: [
-      (p) => sw(p),
-      (p) => lfsView(p).getByRole('button', { name: 'Search sessions' }),
-      (p) => lfsView(p).getByRole('button', { name: 'Projects in sidebar' }),
-      (p) => p.locator('[data-layerfs-new-menu]'),
-      (p) => toggle(p),
-      (p) => lfsView(p).locator('[data-open-session]').first(),
-    ],
-  },
-  {
-    file: 'entry-project-more',
-    run: async (page, h) => {
-      await projectRow(page, h)
-      await lfsView(page).getByRole('button', { name: `More for ${PROJECT}` }).click()
-      await menu(page).waitFor(); await h.wait(800)
-    },
-    clip: (p) => lfsView(p), pad: 8,
-  },
-  {
-    // a session row's menu: its ⋯ on hover, or a right-click on the row
-    file: 'entry-session-menu',
-    run: async (page, h) => {
-      await projectRow(page, h)
-      await lfsView(page).locator('[data-open-session]').first().click({ button: 'right' })
-      await menu(page).waitFor(); await h.wait(800)
-    },
-    clip: (p) => lfsView(p), pad: 8,
-  },
-  {
-    file: 'entry-new-menu',
-    run: async (page, h) => { await newMenu(page, h); await menu(page).waitFor(); await h.wait(500) },
-    callouts: [(p) => menu(p)],
-  },
-  {
-    file: 'entry-sidebar-manage',
-    run: async (page, h) => {
-      await view(page, h, true)
-      await lfsView(page).getByRole('button', { name: 'Projects in sidebar' }).click()
-      await dialog(page).waitFor(); await h.wait(2500)
-    },
-    clip: dialog,
-  },
-  {
-    // an existing conversation of the project, opened from its row (no new session is made)
-    file: 'entry-project-session',
-    run: async (page, h) => {
-      await projectRow(page, h)
-      await lfsView(page).locator('[data-open-session]').last().click()
-      await page.getByRole('tab', { name: /^Files/ }).first().waitFor({ timeout: 20000 })
-      await h.wait(2500)
-    },
-    callouts: [
-      (p) => lfsView(p).locator('[data-open-session][data-selected]').first(),
-      (p) => p.getByRole('tab', { name: /^Files/ }).first().locator('xpath=ancestor::*[@role="tablist"][1]'),
-    ],
-  },
-  {
-    file: 'entry-project-pick',
-    run: async (page, h) => {
-      await newMenu(page, h, /Other project/)
-      await dialog(page).getByText(PROJECT, { exact: true }).first().waitFor({ timeout: 15000 })
-      await dialog(page).getByText(PROJECT, { exact: true }).first().hover(); await h.wait(500) // the gear shows on hover
-    },
-    callouts: [
-      (p) => dialog(p).getByPlaceholder('Search projects or Stores'),
-      (p) => dialog(p).getByRole('button', { name: `Set up ${PROJECT}` }).first(),
-      (p) => dialog(p).getByRole('button', { name: 'Import a folder' }),
-      (p) => dialog(p).getByRole('button', { name: 'New project' }),
-    ],
-  },
-  {
-    file: 'entry-project-configure',
-    run: async (page, h) => {
-      await projectRow(page, h)
-      await lfsView(page).getByRole('button', { name: `Set up ${PROJECT}` }).click()
-      await dialog(page).getByRole('button', { name: 'Done' }).waitFor({ timeout: 20000 })
-      await h.wait(2500)
-    },
-    clip: dialog,
-    callouts: [
-      (p) => dialog(p).getByRole('button', { name: 'Open', exact: true }),
-      (p) => dialog(p).locator('[data-machine]').first(),
-      (p) => dialog(p).getByRole('button', { name: 'More' }),
-      (p) => dialog(p).getByRole('button', { name: 'Done' }),
+      picker,
+      (p) => menu(p).getByRole('menuitem').first(),
+      (p) => menu(p).getByRole('menuitem', { name: 'Open project page' }),
     ],
   },
   {
@@ -189,7 +86,6 @@ export default [
       (p) => dialog(p).getByRole('button', { name: 'From folder' }),
       (p) => dialog(p).getByRole('tablist', { name: 'Kind of Store' }),
       (p) => dialog(p).getByRole('button', { name: 'Create', exact: true }),
-      (p) => dialog(p).getByRole('button', { name: 'Create and open' }),
     ],
   },
   {
@@ -218,15 +114,14 @@ export default [
   {
     file: 'entry-project-import',
     run: async (page, h) => {
-      await newMenu(page, h, 'Import a folder')
-      await dialog(page).getByRole('button', { name: 'Import and open' }).waitFor({ timeout: 20000 }); await h.wait(1000)
+      await addMenu(page, h, 'Import a folder')
+      await dialog(page).getByRole('button', { name: 'Import', exact: true }).waitFor({ timeout: 20000 }); await h.wait(1000)
     },
     clip: dialog,
     callouts: [
       (p) => dialog(p).getByRole('button', { name: 'Browse' }),
       (p) => dialog(p).getByRole('button', { name: 'Start empty' }),
       (p) => dialog(p).getByRole('button', { name: 'Import', exact: true }),
-      (p) => dialog(p).getByRole('button', { name: 'Import and open' }),
     ],
   },
   {
@@ -234,7 +129,6 @@ export default [
     run: async (page, h) => { await h.home(); await h.wait(1500) },
     callouts: [
       (p) => panels(p).getByRole('button', { name: 'LayerFS', exact: true }),
-      (p) => p.getByRole('button', { name: 'LayerFS Projects' }),
     ],
   },
   {
@@ -261,15 +155,16 @@ export default [
     // 390x844: the shell gives the dialog its full height; the form scrolls, the head and footer stay
     file: 'entry-project-phone', size: '390x844',
     run: async (page, h) => {
+      // the sidebar opens as a drawer over Center on a phone: close it first
       await h.center()
-      const open = page.getByRole('button', { name: 'Open sidebar' })
-      if (!(await sw(page).isVisible().catch(() => false)) && await open.isVisible().catch(() => false)) { await open.click(); await h.wait(600) }
-      if (!(await sw(page).isVisible().catch(() => false))) await page.getByRole('button', { name: 'LayerFS Projects', exact: true }).click()
-      if ((await sw(page).getAttribute('aria-label')) !== 'Show DSH workspaces') { await sw(page).click(); await h.wait(2000) }
-      await page.getByRole('button', { name: 'New session or project' }).click()
-      await page.getByRole('menuitem', { name: 'New project' }).click()
-      await dialog(page).getByRole('tablist', { name: 'Kind of Store' }).waitFor({ timeout: 15000 })
-      await h.wait(1500)
+      const drawer = page.locator('[data-shortcut-modal="sidebar"][aria-modal="true"]:visible')
+      if (await drawer.count()) {
+        const collapse = drawer.getByRole('button', { name: /Collapse sidebar|Close sidebar/ })
+        if (await collapse.count()) await collapse.first().click()
+        else await page.keyboard.press('Escape')
+        await h.wait(600)
+      }
+      await newProject(page, h)
     },
   },
 ]

@@ -14,19 +14,34 @@ import { Button, Checkbox, MenuItemButton, IconCopyOutlineRegular, IconDownloadO
 import clsx from 'clsx'
 import { Card, Meter, MoreMenu, Refusal, Section, usePressGuard, touchField } from '../ui/index.tsx'
 import { DialogFrame } from '../ui/DialogFrame.tsx'
-import { useMachinesContext } from './context.tsx'
+import { useMachinesContext, type Translate } from './context.tsx'
 import { SandboxGlyph } from './icons.tsx'
 import { onMac, useImageName, useRestartWorker, useSandboxImages } from './ImageMenu.tsx'
 import { MachineEmpty, MachineError, MachineSkeleton, SkeletonBlock } from './states.tsx'
-import { agoWords, badgeHue, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, phaseShare, reasonWords, removable, type ImageLabel } from './images.ts'
+import { agoWords, badgeHue, dockerRows, freeSpaceRows, freesWords, imageLabel, imagesFooter, imagesStatus, loadWords, reasonWords, removable, type ImageLabel } from './images.ts'
 import { useDiskLevel } from './SpaceViews.tsx'
 import { NewSandboxDialog } from './Sandboxes.tsx'
-import { bytes, type DockerImage, type ImageLoad, type MachineInfo, type PruneAnswer, type ReadyImage, type SandboxImagesView } from './model.ts'
+import { bytes, type DockerImage, type MachineInfo, type PruneAnswer, type ReadyImage, type SandboxImagesView } from './model.ts'
+import { dismissMachineJob, machineJobPercent, machineStopBlocked, startMachineJob, stopMachineJob, useMachineJobs, type MachineJob } from './machine-jobs.ts'
+import { ProgressBar } from '../ui/ProgressBar.tsx'
+import { StopIcon } from '../storage/StopIcon.tsx'
 import type { Query } from '../ui/use-query.ts'
 import css from './machines.module.css'
-import { shortDigests } from './notices.ts'
+import { machineCallWords, shortDigests } from './notices.ts'
+import { CallProgress } from '../ui/CallProgress.tsx'
+import { callAt, useHostCall, type HostCallState } from '../ui/host-call.ts'
 
 type MachineRef = Pick<MachineInfo, 'name' | 'state'> & { platform?: string }
+
+/** A prune a Stop cut short, in words: what went and what was not tried; null when it ran to its end. */
+const stoppedWords = (t: Translate, a: PruneAnswer): string | null => (a.stopped ? t('pruneStopped', { removed: String(a.removed.length), untried: String(a.untried?.length ?? 0) }) : null)
+
+/** A prune's bar, step and Stop (§3B): images done of images chosen; Stop between images, and while one alone waits its turn. */
+function PruneProgress({ hc, machine }: { hc: HostCallState, machine: string }): ReactNode {
+  const { t, api } = useMachinesContext()
+  const at = callAt(hc.call)
+  return <CallProgress api={api} call={hc} step={at ? t('callRemovingImages', { at: String(at.at), of: String(at.of) }) : t('callRemovingImage')} words={machineCallWords(t, t('callStopPrune', { machine }), 'callCantStopOne')} />
+}
 
 /** Whether LayerFS refused an image because a Sandbox here uses it. */
 export const refusedInUse = (r: PruneAnswer['refused'][number]): boolean => r.code === 'InUse' || /used by a sandbox/i.test(r.message)
@@ -104,34 +119,22 @@ function ImageTitle({ label }: { label: ImageLabel }): ReactNode {
 }
 
 /**
- * The image copies to `machine` the host runs (`GET /api/image-loads`, then
- * `image-load` events), keyed by image Id; `copy` admits one, `dismiss`
- * drops a failed one. A done copy leaves the map (the image is then stored).
+ * The image copies to `machine` (machine jobs of kind `load-image`, machine-jobs.ts),
+ * keyed by image Id: the running one, else the last that stopped or failed until
+ * dismissed. A done copy leaves the map (the image is then stored). `copy` admits one.
  */
-function useImageLoads(machine: string): { loads: Record<string, ImageLoad>, copy: (image: string) => Promise<void>, dismiss: (load: ImageLoad) => Promise<void> } {
+function useImageLoads(machine: string): { loads: Record<string, MachineJob>, copy: (image: string) => Promise<void>, dismiss: (load: MachineJob) => void } {
   const { api } = useMachinesContext()
-  const [loads, setLoads] = useState<Record<string, ImageLoad>>({})
-  const put = (l: ImageLoad) => setLoads((now) => {
-    const next = { ...now }
-    if (l.phase === 'done') delete next[l.image]; else next[l.image] = l
-    return next
-  })
-  useEffect(() => {
-    let live = true
-    setLoads({})
-    void api.call<{ loads: ImageLoad[] }>('GET', '/api/image-loads').then((r) => {
-      if (live) setLoads((now) => ({ ...Object.fromEntries((r?.loads ?? []).filter((l) => l.machine === machine).map((l) => [l.image, l])), ...now }))
-    }).catch(() => {})
-    const off = api.onEvent('image-load', (e) => { const l = e.data?.load as ImageLoad | undefined; if (live && l?.machine === machine) put(l) })
-    return () => { live = false; off() }
-  }, [api, machine])
+  const jobs = useMachineJobs(api)
+  const loads: Record<string, MachineJob> = {}
+  for (const j of jobs) {
+    const image = typeof j.input.image === 'string' ? j.input.image : null
+    if (j.kind === 'load-image' && j.name === machine && image && !loads[image] && j.outcome !== 'succeeded') loads[image] = j
+  }
   return {
     loads,
-    copy: async (image) => { put((await api.call<{ load: ImageLoad }>('POST', `/api/machines/${encodeURIComponent(machine)}/load-image`, { image })).load) },
-    dismiss: async (load) => {
-      await api.call('DELETE', `/api/image-loads/${encodeURIComponent(load.id)}`)
-      setLoads((now) => { const next = { ...now }; if (next[load.image]?.id === load.id) delete next[load.image]; return next })
-    },
+    copy: async (image) => { await startMachineJob(api, 'load-image', machine, { image }) },
+    dismiss: (load) => dismissMachineJob(api, load),
   }
 }
 
@@ -166,6 +169,7 @@ function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Qu
   const [query, setQuery] = useState('')
   const [error, setError] = useState<unknown>(null)
   const { loads, copy, dismiss } = useImageLoads(m.name)
+  const { api } = useMachinesContext()
   if (!answer?.docker) return null
   const title = t(onMac() ? 'imgDockerTitleMac' : 'imgDockerTitleHost', { machine: machineTitle })
   if (!answer.docker.available) {
@@ -183,8 +187,10 @@ function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Qu
   const start = async (id: string) => { setError(null); try { await copy(id) } catch (e) { setError(e) } }
   const row = (r: DockerImage) => {
     const load = loads[r.id]
-    const running = r.usable && load && load.phase !== 'failed'
-    const share = running ? phaseShare({ phase: load.phase, done: load.done, total: load.total } as Parameters<typeof phaseShare>[0]) : null
+    const running = r.usable && load && !load.ended
+    const bar = running ? machineJobPercent(load) : null
+    const blocked = running ? machineStopBlocked(load) : null
+    const ended = load?.ended ? load : null
     return (
       <li key={r.id} className={css.imgRow} data-docker-image={r.name} data-off={!r.usable || undefined} title={[...r.refs, r.id].join('\n')}>
         <ImageBadge repo={imageLabel(r.name, r.refs).repo} off={!r.usable} />
@@ -193,14 +199,14 @@ function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Qu
           {running
             ? (
               <span className={css.imgRowProgress}>
-                <span className={css.imgBar} aria-hidden="true"><span style={{ ['--lfs-fill' as string]: Math.round((share ?? 0) * 100) / 100 }} data-unknown={share == null || undefined} /></span>
+                <ProgressBar className={css.imgCopyBar} percent={bar!.pct} fill={bar!.fill} muted={!!load.stopping} label={`${t('imgCopyTo', { machine: machineTitle })}: ${r.name}`} />
                 <span className={css.imgRowSub}>{tw(loadWords(load))}</span>
               </span>
             )
             : (
-              <span className={clsx(css.imgRowSub, load?.phase === 'failed' && css.errorText, r.usable && !r.fits && !load && css.imgWarn)} role={load?.phase === 'failed' ? 'alert' : undefined}>
+              <span className={clsx(css.imgRowSub, ended && ended.outcome !== 'stopped' && css.errorText, r.usable && !r.fits && !load && css.imgWarn)} role={ended && ended.outcome !== 'stopped' ? 'alert' : undefined}>
                 {!r.usable ? t('imgCannotRun', { reason: tw(reasonWords(r.reason)) })
-                  : load ? tw(loadWords(load))
+                  : ended ? tw(loadWords(ended))
                     : r.fits ? t('imgNeeds', { size: bytes(r.need) }) : t('imgNoFit', { size: bytes(r.need) })}
               </span>
             )}
@@ -211,9 +217,15 @@ function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Qu
         </span>
         <span className={css.imgRowAction}>
           {running
-            ? <span className={css.imgPercent}>{share == null ? '…' : `${Math.round(share * 100)} %`}</span>
-            : r.usable && load?.phase === 'failed'
-              ? <Button variant="ghost" size="sm" onClick={() => void dismiss(load).catch(setError)}>{t('imgDismiss')}</Button>
+            ? (
+              <>
+                <span className={css.imgPercent}>{bar!.pct == null ? '…' : `${bar!.pct} %`}</span>
+                <StopIcon label={t('imgCopyStop', { image: r.name, machine: machineTitle })} blocked={blocked ? t(blocked) : null} stopping={!!load.stopping}
+                  stoppingLabel={t('jobStopping')} onStop={() => stopMachineJob(api, load.id).catch(setError)} />
+              </>
+            )
+            : r.usable && ended
+              ? <Button variant="ghost" size="sm" onClick={() => dismiss(ended)}>{t('imgDismiss')}</Button>
               : r.usable && canCopy && (
                 <Button variant="outline" size="sm" icon={<IconDownloadOutlineRegular size={12} />} title={t('imgCopyTo', { machine: machineTitle })}
                   aria-label={t('imgCopyTo', { machine: machineTitle }) + ': ' + r.name} onClick={() => void start(r.id)} data-copy-image={r.name}>
@@ -287,7 +299,7 @@ function DockerSection({ m, images, bare = false }: { m: MachineInfo, images: Qu
  * images (not the macOS host machine).
  */
 export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, images: Query<SandboxImagesView>, /** New Sandbox from an image (its Id); absent where no Sandbox can be made here. */ onCreate?: ((image: string) => void) | undefined, /** Add from Docker (the dialog); absent where this computer's Docker is not asked. */ onAdd?: (() => void) | undefined }): ReactNode {
-  const { t, tw, refusal, pruneImages } = useMachinesContext()
+  const { t, tw, refusal, pruneImages, api } = useMachinesContext()
   const machineTitle = m.name
   const nameOf = useImageName()
   const answer = images.data
@@ -296,6 +308,9 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
   const [error, setError] = useState<unknown>(null)
   const [refused, setRefused] = useState<PruneAnswer['refused']>([])
   const [freeing, setFreeing] = useState(false)
+  // Remove can be stopped while it waits its turn (§3B); a Stop's answer says what was not tried
+  const hc = useHostCall(api)
+  const [stopNote, setStopNote] = useState<string | null>(null)
   const restarting = useRestartWorker(m, images.reload)
   const restartGuard = usePressGuard(`restart:${m.name}:${m.state}`)
   if (answer && (answer.stage !== 1 || answer.mode === 'host')) return null
@@ -313,8 +328,12 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
   const defaultBundled = rows.some((r) => r.source === 'bundle' && answer?.default === r.id)
   const earlier = (r: ReadyImage) => r.source === 'bundle' && answer?.default !== r.id && defaultBundled
   const remove = async (id: string) => {
-    setRemoving(id); setError(null); setRefused([])
-    try { setRefused((await pruneImages(m.name, [id])).refused) } catch (e) { setError(e) } finally { setRemoving(null); images.reload() }
+    setRemoving(id); setError(null); setRefused([]); setStopNote(null)
+    try {
+      const pruned = await pruneImages(m.name, [id], hc.begin())
+      setRefused(pruned.refused)
+      setStopNote(stoppedWords(t, pruned))
+    } catch (e) { setError(e) } finally { hc.end(); setRemoving(null); images.reload() }
   }
   return (
     <section className={css.imgStored} aria-label={t('imagesOnMachine', { machine: machineTitle })} data-images-stored>
@@ -433,6 +452,8 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
       {restarting.error != null && <Refusal error={restarting.error} labels={refusal} compact className={css.errorText} />}
       {error != null && <Refusal error={error} labels={refusal} compact className={css.errorText} />}
       <Refused refused={refused} names={names} machine={m.name} />
+      {stopNote && <p className={css.muted} role="status" data-prune-stopped>{stopNote}</p>}
+      <PruneProgress hc={hc} machine={m.name} />
       {freeing && <FreeSpaceDialog machine={m} onClose={() => { setFreeing(false); images.reload() }} />}
     </section>
   )
@@ -445,9 +466,12 @@ export function ImagesSection({ m, images, onCreate, onAdd }: { m: MachineInfo, 
  * says whether anything was removed.
  */
 export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRef, need?: number | null | undefined, onClose: (freed: boolean) => void }): ReactNode {
-  const { t, tw, refusal, pruneImages } = useMachinesContext()
+  const { t, tw, refusal, pruneImages, api } = useMachinesContext()
   const machineTitle = machine.name
   const images = useSandboxImages(machine)
+  // the removal stops between images (§3B): the one running finishes, the next never starts
+  const hc = useHostCall(api)
+  const [stopNote, setStopNote] = useState<string | null>(null)
   const nameOf = useImageName()
   /** Images LayerFS refused to remove in this dialog, with its words: unchecked and held, whatever the listing still counts. */
   const [held, setHeld] = useState<ReadonlyMap<string, string>>(new Map())
@@ -462,17 +486,19 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
   const names = new Map(rows.map((r) => [r.id, nameOf(r)]))
   const close = () => { if (!busy) onClose(freed) }
   const remove = async () => {
-    setBusy(true); setError(null); setRefused([])
+    setBusy(true); setError(null); setRefused([]); setStopNote(null)
     try {
-      const answer = await pruneImages(machine.name, checked)
+      const answer = await pruneImages(machine.name, checked, hc.begin())
       const any = freed || answer.removed.length > 0
       setFreed(any)
       setPicked(undefined)
-      if (!answer.refused.length) { setBusy(false); onClose(any); return }
+      if (!answer.refused.length && !answer.stopped) { setBusy(false); onClose(any); return }
+      // stopped: the dialog stays, saying what went and what was not tried
+      setStopNote(stoppedWords(t, answer))
       setRefused(answer.refused)
       setHeld((now) => new Map([...now, ...answer.refused.map((r) => [r.id, r.message] as const)]))
       images.reload()
-    } catch (e) { setError(e) }
+    } catch (e) { setError(e) } finally { hc.end() }
     setBusy(false)
   }
   const toggle = (id: string, on: boolean) => setPicked((now) => {
@@ -522,6 +548,8 @@ export function FreeSpaceDialog({ machine, need, onClose }: { machine: MachineRe
         {images.data && rows.length > 0 && <p className={css.muted}>{tw(freesWords(rows, checked, need))}</p>}
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
         <Refused refused={refused} names={names} machine={machine.name} onLeave={close} />
+        {stopNote && <p className={css.muted} role="status" data-prune-stopped>{stopNote}</p>}
+        <PruneProgress hc={hc} machine={machine.name} />
       </div>
     </Modal>
   )

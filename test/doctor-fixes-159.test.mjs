@@ -41,7 +41,7 @@ test('a connect line opens its dialog, which never takes a secret from the line'
   assert.deepEqual(W.runnableFix('layerfs store connect pg postgres://h/db --user app --password-stdin'), { kind: 'connection', store: 'pg' })
   assert.deepEqual(W.runnableFix('layerfs store connect pg <url>'), { kind: 'connection', store: 'pg' })
   assert.deepEqual(W.runnableFix('layerfs store connect pg <url> --user <user> --password-stdin'), { kind: 'connection', store: 'pg' })
-  // backups are turned off: a bucket's connect line stays text to copy
+  // a bucket's connect line stays text to copy (Home › Buckets connects one)
   copyOnly('layerfs backup connect bk https://acct.r2.example.com/bk --access-key AKIA --key-stdin')
   copyOnly("layerfs backup connect bk 'r2://a/b' --access-key 'k 1' --key-stdin")
 })

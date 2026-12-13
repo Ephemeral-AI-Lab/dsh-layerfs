@@ -62,7 +62,7 @@ test('FAIL 1: the views\' session read (mount, events, the 10 s poll) asks for t
  * `machine start` argv), by file, with why it is allowed. A new path fails here.
  */
 const START_SITES = {
-  'src/client/machines/controller.ts': 'the machine page\'s act(): its action type and the POSTs to that machine\'s own /start and /restart',
+  'src/client/machines/controller.ts': 'the machine page\'s act(): its action type and that machine\'s own start (and restart) job',
   'src/client/machines/MountForProject.tsx': 'Mount a Workspace\'s Attach on a stopped machine starts it first (aria-label "Attach <machine> to <store>")',
   'src/client/machines/model.ts': 'a fix\'s kind (a type and a classification): sends nothing',
   'src/client/machines/parts.tsx': 'the machine card\'s own Start / power button and its own fix',
@@ -71,15 +71,16 @@ const START_SITES = {
   'src/client/storage/HomeOverview.tsx': 'a trouble row\'s "Restart <machine>\'s worker"',
   'src/client/storage/StoragePage.tsx': 'the Store page\'s "Start <machine>" on a stopped machine',
   'src/client/storage/StoreRows.tsx': 'a Store row\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
-  'src/client/storage/StoreMachines.tsx': 'a Store page Machines tab row\'s Start, through the same ReachWord as a Store row',
+  'src/client/storage/StoreOverview.tsx': 'the Store page\'s attached machine line: Start, through the same ReachWord as a Store row',
   'src/client/storage/MachineStores.tsx': 'the machine page\'s attached Store row: Start that machine (aria-label "Start <machine>")',
   'src/client/storage/PgDialogs.tsx': 'the attach picker\'s Start beside the stopped machine it names (aria-label "Start <machine>")',
   'src/client/storage/dialogs.tsx': 'StartFirst and the place dialog\'s "Start <machine>"',
-  'src/host/routes/machines.ts': 'the POST /api/machines/<m>/start route',
+  'src/client/storage/fix-call.ts': 'a refusal\'s runnable fix line, behind its own button (Center\'s FixContext)',
+  'src/host/routes/machines.ts': 'the start job (POST /api/machine-jobs, kind start) and a placement\'s start of a stopped machine',
   'src/host/routes/projects.ts': 'a Sandbox create that asks for it (`start: true`; no page sends it)',
   'src/shared/doctor.ts': 'a fix\'s kind (classification): sends nothing',
 }
-const START = [/\/api\/machines\/\$\{[^}]*\}\/(start|restart)`/g, /kind: 'start'/g, /startMachine\(/g, /machine\.start\(/g, /\['machine', 'start'/g]
+const START = [/\/api\/machines\/\$\{[^}]*\}\/(start|restart)`/g, /kind: 'start'/g, /startMachine\(/g, /machine\.start\(/g, /\['machine', 'start'/g, /runMachineJob\([^,]+, 'start'/g, /admit\('start'/g]
 
 test('NOTE 3: every path that sends machine start is a known press site; a new one fails here', () => {
   const found = new Set()
@@ -108,7 +109,7 @@ test('NOTE 3: each start a page press sends names its machine in the label or th
 
 test('NOTE 14: the Home hero\'s worker-down item has Stop <machine> again (a press), beside Open', () => {
   const hero = src('src/client/storage/HomeOverview.tsx')
-  assert.match(hero, /secondary: \{ label: t\('ovStopUnreachable', \{ machine: place\(m\.name\) \}\), title: t\('ovStopUnreachableTitle'[^\n]*run: \(\) => mc\.act\(\{ kind: 'stop', name: m\.name \}\) \}/)
+  assert.match(hero, /secondary: \{ label: t\('ovStopUnreachable', \{ machine: place\(m\.name\) \}\), title: t\('ovStopUnreachableTitle'[^\n]*run: \(\) => mc\.act\(\{ kind: 'stop', name: m\.name, background: true \}\) \}/)
   for (const lang of ['en', 'zh']) assert.ok(M.storageLocales[lang].ovStopUnreachableTitle.includes('{machine}'), lang)
 })
 

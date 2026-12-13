@@ -350,7 +350,7 @@ const offsetOf = (el: Element): number => new DOMMatrixReadOnly(getComputedStyle
  * to their new place instead of jumping. Reduced motion: new lines fade in,
  * nothing moves.
  */
-function useTreeMotion(tree: RefObject<HTMLElement>, open: ReadonlySet<string>): (path: string) => void {
+function useTreeMotion(tree: RefObject<HTMLElement | null>, open: ReadonlySet<string>): (path: string) => void {
   const armed = useRef<{ at: number, open: ReadonlySet<string>, path: string, boxes: Map<string, { y: number, opacity: number }> } | null>(null)
   // The last toggle: its folder, when it played, and the lines it set sliding (their place, relative to the tree).
   const late = useRef<{ path: string, at: number, until: number, places: Map<string, number> } | null>(null)
@@ -520,7 +520,7 @@ interface FolderProps<E extends TreeEntry, C> extends FileTreeProps<E, C> {
   /** The key of the row that is the tab stop. */
   stop: string | undefined
   /** The outermost list's handlers. */
-  top?: { ref: RefObject<HTMLUListElement>, onFocus: (e: FocusEvent<HTMLUListElement>) => void, onKeyDown: (e: KeyboardEvent<HTMLUListElement>) => void } | undefined
+  top?: { ref: RefObject<HTMLUListElement | null>, onFocus: (e: FocusEvent<HTMLUListElement>) => void, onKeyDown: (e: KeyboardEvent<HTMLUListElement>) => void } | undefined
 }
 
 /** One folder's rows, each open folder's own rows under it. */

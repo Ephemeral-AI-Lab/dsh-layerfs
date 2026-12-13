@@ -15,7 +15,7 @@
 import { SkeletonRows, SkeletonTable } from '../ui/Skeleton.tsx'
 import { PageSearchTarget } from '../ui/PageSearch.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Button, IconFolderOpenOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconArchiveOutlineRegular, IconFolderOpenOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
 import { MachinesGlyph, SandboxGlyph, StoreGlyph, StoreKindGlyph } from '../machines/icons.tsx'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { bytes } from '../files/format.ts'
@@ -42,10 +42,19 @@ import { openWorkspaceAt } from '../machines/SandboxTerminals.tsx'
 import { useHostEvents, useNow, useStorageJobs } from './hooks.ts'
 import type { StorageT } from './locale.ts'
 import { MachineStores } from './MachineStores.tsx'
-import { cardJob, inHome, movePushFailed, orderStores, upgradeLine } from './model.ts'
+import { bucketJobs, cardJob, inHome, movePushFailed, orderStores, upgradeLine } from './model.ts'
+import { BucketPage } from './BucketPage.tsx'
+import { stopInit, useInits, withAdding } from './inits.ts'
+import { machineJobPercent, machineStopBlocked, runMachineJob, stopMachineJob, useMachineJobs } from '../machines/machine-jobs.ts'
+import { jobTitleWords, jobWaitWords } from '../machines/job-words.ts'
+import type { NavJob } from './Nav.tsx'
+import { creationBar, creationStopKey, waitWords as sandboxWaitWords } from '../machines/SandboxJobs.tsx'
+import { removalPercent, removalStopBlocked, stopSandboxRemove, useSandboxRemoves } from '../machines/sandbox-removes.ts'
+import { stopExport, useExports } from '../exports/model.ts'
 import { NavBar, useNavHistory, type AddItem, type Crumb, type JumpItem, type NavHistory, type NavPage, type Sibling } from './Nav.tsx'
 import { arrivePage, leavePage } from './page-motion.ts'
-import { refusalLabels } from './parts.tsx'
+import { callWords, refusalLabels } from './parts.tsx'
+import { CallProgress } from '../ui/CallProgress.tsx'
 import { ProjectPage } from './ProjectPage.tsx'
 import type { ProjectMapShare } from './ProjectSandboxes.tsx'
 import type { StoreActions } from './StoreCard.tsx'
@@ -146,12 +155,19 @@ function CenterFixes({ api, t, loginRef, confirmRef, children }: { api: LayerfsA
       }
     }
     return {
-      run: async (fix) => {
+      run: async (fix, call) => {
         if (fix.kind === 'connection') { loginRef.current(fix.store); return }
         if (fix.kind === 'doctor') return doctorRef.current('machine', fix.machine)
-        try { return await fixCall(api, fix) } finally { if ('machine' in fix || (fix.kind === 'chain' && fix.steps.some((s) => 'machine' in s))) void recheck() }
+        try { return await fixCall(api, fix, call) } finally { if ('machine' in fix || (fix.kind === 'chain' && fix.steps.some((s) => 'machine' in s))) void recheck() }
       },
       label: (fix) => label(fix),
+      api,
+      // a prune or an attach is a host call (host-calls.ts): its bar, step and Stop under the button (spec §3B, §3C)
+      callOf: (fix) => fix.kind === 'prune'
+        ? (hc) => <CallProgress api={api} call={hc} step={t('callRemovingUnused')} words={{ ...callWords(t, t('callStopPrune', { machine: fix.machine })), cantStop: t('callCantStopOne') }} />
+        : fix.kind === 'attach'
+          ? (hc) => <CallProgress api={api} call={hc} step={t('callAttaching')} words={callWords(t, t('callStopAttach', { name: fix.store }))} />
+          : null,
       confirm: (fix) => fix.kind === 'chain' ? t('fixConfirmChain', { n: fix.steps.length })
         : t(fix.kind === 'delete' ? 'fixConfirmDelete' : fix.kind === 'removeMachine' || fix.kind === 'removeStore' ? 'fixConfirmRemoveRecord'
           : fix.kind === 'removeSandbox' ? 'fixConfirmCloseSandbox' : 'fixConfirmPrune', { name: name(fix) }),
@@ -248,7 +264,9 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   }, [active, inventoryPage, reload, reloadCatalog])
   const completed = jobs.find((j) => j.ended)?.id
   useEffect(() => { if (completed) reload() }, [completed, reload])
-  const view = storage.data
+  // Add project jobs: the nav chip lists them, and a Store something is being added to holds its other actions
+  const inits = useInits(api)
+  const view = useMemo(() => withAdding(storage.data, inits), [storage.data, inits])
   const catalog = useMemo(() => new Map((catalogRead.data ?? []).map((p) => [p.key, p])), [catalogRead.data])
   const refresh = () => {
     setPageRefresh((n) => n + 1)
@@ -320,6 +338,47 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   }
   const openMachine = (name: string) => open(`machine:${name}`)
   const storeNamed = (name: string) => view?.stores.find((x) => x.name === name)
+  // the home forgets the bucket (its files stay); its page, if open, closes back to Home › Buckets
+  const disconnectBucket = (name: string) => setDialog({
+    kind: 'confirm', title: t('bkDisconnectTitle', { name }), body: t('bkDisconnectBody'), action: t('bkDisconnect'), plain: true,
+    run: () => api.call('DELETE', `/api/buckets/${enc(name)}`).then(() => { refresh(); close(`bucket:${name}`); setSection('buckets') }),
+  })
+  // Stop/Cancel answers the job marked stopping; its CLI's reply ends it. A refusal (an upgrade's commit, a restore's install) shows on the page.
+  const exportJobs = useExports(api)
+  // machine jobs in the nav chip, in the machines' own words, each with its bar and Stop (docs/specs/progress-and-stop.md §1)
+  const machineJobs = useMachineJobs(api)
+  const navMachines = machineJobs.filter((j) => !j.ended).map((j): NavJob => {
+    const label = mc.tw(jobTitleWords(j))
+    const waiting = jobWaitWords(j)
+    const blocked = machineStopBlocked(j)
+    return {
+      key: j.id, label, pct: machineJobPercent(j).pct, waiting: waiting ? mc.tw(waiting) : null, open: () => open(`machine:${j.name}` as TabId),
+      stop: { label: mc.t('jobStopOf', { what: label }), blocked: blocked ? mc.t(blocked) : null, stopping: !!j.stopping, run: () => stopMachineJob(api, j.id) },
+    }
+  })
+  // Sandbox creates and removes, each opening its machine
+  const creations = mc.useCreations((all) => all)
+  const removals = useSandboxRemoves(api)
+  const navSandboxes = [
+    ...Object.values(creations).filter((c) => !['done', 'failed', 'stopped'].includes(c.phase)).map((c): NavJob => {
+      const blocked = creationStopKey(c)
+      return {
+        key: c.id, label: mc.t('sbNavCreating', { name: c.input.name }), pct: creationBar(c), waiting: sandboxWaitWords(c.waiting, mc.t),
+        open: () => open(`machine:${c.input.machine}` as TabId),
+        stop: { label: mc.t('sbStopCreate', { name: c.input.name }), blocked: blocked ? mc.t(blocked) : null, stopping: !!c.stopping, run: () => mc.stopCreation(c.id) },
+      }
+    }),
+    ...removals.filter((r) => !r.ended).map((r): NavJob => {
+      const blocked = removalStopBlocked(r)
+      return {
+        key: r.id, label: mc.t('sbNavDeleting', { name: r.name }), pct: removalPercent(r).pct, waiting: sandboxWaitWords(r.waiting, mc.t),
+        open: () => open('overview' as TabId),
+        stop: { label: mc.t('sbStopRemove', { name: r.name }), blocked: blocked === 'running' ? mc.t('jobStopRunning') : blocked ? mc.t('sbStopRemovePast') : null, stopping: !!r.stopping, run: () => stopSandboxRemove(api, r.id) },
+      }
+    }),
+  ]
+  const navMore = [...navMachines, ...navSandboxes]
+  const stopJob = (j: StorageJob): Promise<unknown> => api.call<StorageJob>('POST', `/api/storage-jobs/${enc(j.id)}/stop`).then((job) => { if (job && typeof job === 'object' && 'id' in job) take([job]) }, (e: unknown) => setFailed(e))
   const actionsFor = (s: StoreRow): StoreActions => ({
     push: () => setDialog({ kind: 'push', store: s }),
     // a whole Store moves: say from where, to where and how much first (verification pass 2026-12-11: it ran on one menu click)
@@ -345,7 +404,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       },
     } : {}),
     // Cancel answers the job marked stopping; its CLI's reply ends it. A refusal (at commit) shows on the page.
-    stopJob: (j) => api.call<StorageJob>('POST', `/api/storage-jobs/${enc(j.id)}/stop`).then((job) => { if (job && typeof job === 'object' && 'id' in job) take([job]) }, (e: unknown) => setFailed(e)),
+    stopJob,
     // Check: the host reads the Store's format and keeps it on the job (Upgraded or Outdated)
     checkJob: (j) => api.call<StorageJob>('POST', `/api/storage-jobs/${enc(j.id)}/inspect`).then((job) => { if (job && typeof job === 'object' && 'id' in job) take([job]); reload() }, (e: unknown) => setFailed(e)),
     remove: () => setDialog({
@@ -356,9 +415,9 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       kind: 'confirm', title: t('confirmTitlePg', { name: s.name }), body: t((s.projectsCount ?? s.projects.length) === 1 ? 'pgDisconnectBodyOne' : 'pgDisconnectBody', { n: s.projectsCount ?? s.projects.length }), action: t('disconnectAction'),
       run: () => api.call('POST', `/api/stores/${enc(s.name)}/disconnect`).then(() => { closeStore(s.name); say(t('toastStoreDisconnected', { name: s.name })) }),
     }),
-    start: () => act(() => api.call('POST', `/api/machines/${enc(s.machine ?? '')}/start`)),
+    start: () => act(() => runMachineJob(api, 'start', s.machine ?? '')),
     addProject: () => setDialog({ kind: 'add-project', store: s.name }),
-    startMachine: (machine) => act(() => api.call('POST', `/api/machines/${enc(machine)}/start`)),
+    startMachine: (machine) => act(() => runMachineJob(api, 'start', machine)),
     editConnection: () => setDialog({ kind: 'pg-edit', store: s.name }),
     // the host, then the attached machines; LayerFS records each reach, the view is read again; a refusal shows on the page
     check: () => {
@@ -366,10 +425,24 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       return api.call<PgCheck>('GET', `/api/stores/${enc(s.name)}/check`).then((c) => { reload(); return c }, (e: unknown) => { setFailed(e); return null })
     },
     attach: () => setDialog({ kind: 'attach', store: s.name }),
+    ...(s.kind === 'sqlite' ? {
+      backupTo: (bucket?: string, fresh?: boolean) => setDialog(view?.buckets.length
+        ? { kind: 'backup', store: s, bucket, fresh }
+        : { kind: 'bucket', then: (b) => ({ kind: 'backup', store: s, bucket: b }) }),
+      connectBucket: () => setDialog({ kind: 'bucket', then: (b) => ({ kind: 'backup', store: s, bucket: b }) }),
+      keepBoth: (bucket: string, file: string) => setDialog({ kind: 'keep-both', store: s, bucket, file }),
+      reload,
+      // the copy replaces the Store (LayerFS refuses it when the Store changed since its last transfer)
+      restore: (bucket: string, file: string) => setDialog({
+        kind: 'confirm', title: t('bkRestoreTitle', { store: s.name }), body: t('bkRestoreBody', { file, bucket }), action: t('bkRestore'), plain: true,
+        run: () => api.call('POST', `/api/buckets/${enc(bucket)}/restore`, { store: s.name, file }).then((job) => { if (job && typeof job === 'object' && 'id' in job && 'kind' in job) take([job as StorageJob]) }),
+      }),
+    } : {}),
     // confirmed, and said when done (tutorial issues 26/27: one click detached with no word); LayerFS refuses it while a Sandbox of the Store is there
     detach: (machine) => setDialog({
       kind: 'confirm', title: t('detachTitle', { machine, store: s.name }), body: t('detachBody', { machine, store: s.name }), action: t('rowDetachShort'), plain: true,
-      run: () => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine }).then(() => { reload(); say(t('toastDetached', { machine, store: s.name })) }),
+      call: { step: t('callDetaching'), stop: t('callStopDetach', { name: machine }) },
+      run: (_force, call) => api.call('POST', `/api/stores/${enc(s.name)}/detach`, { machine, ...(call ? { call } : {}) }).then(() => { reload(); say(t('toastDetached', { machine, store: s.name })) }),
     }),
     retry: (j) => { dismiss(j.id); act(() => retry(j)) },
     dismiss: (j) => dismiss(j.id),
@@ -399,6 +472,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   const root: Crumb = { key: 'root', label: t('title'), go: () => open('overview') }
   const sectionCrumb = (key: OverviewTab, label: string): Crumb => ({ key: `section:${key}`, label, go: () => { setSection(key); history.open('overview') } })
   const machineSiblings: Sibling[] = places.map((p) => ({ id: `machine:${p.name}`, label: machineWord(p.name), meta: mc.kind(p.platform) }))
+  const bucketSiblings: Sibling[] = (view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}`, label: b.name, meta: b.provider === 'r2' ? t('bkR2') : t('bkS3') }))
   const storeSiblings: Sibling[] = stores.map((s) => ({ id: `store:${s.name}`, label: s.name, meta: `${kindWord(s)} · ${storeWhere(s)}`, group: s.kind }))
   // Logs: a page under Home, opened from the navigation bar (and Jump to); Settings is the Set up LayerFS modal. The Doctor page is hidden.
   const pages: NavPage[] = [
@@ -413,6 +487,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       key: `machine:${name}`, label: machineWord(name), id: `machine:${name}`, siblings: machineSiblings, ...(here ? {} : { go: () => openMachine(name) }),
     })
     if (id.startsWith('machine:')) return [root, sectionCrumb('machines', t('ovMachines')), machineCrumb(body, true)]
+    if (id.startsWith('bucket:')) return [root, sectionCrumb('buckets', t('ovBuckets')), { key: id, label: body, id, siblings: bucketSiblings }]
     if (id.startsWith('store:') || id.startsWith('project:')) {
       const storeName = id.startsWith('project:') ? body.slice(0, body.indexOf('/')) : body
       const storeCrumb: Crumb = { key: `store:${storeName}`, label: storeName, id: `store:${storeName}`, siblings: storeSiblings }
@@ -432,6 +507,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
       id: `sandbox:${b.machine ?? ''}/${b.name}` as TabId, group: t('jumpSandboxes'), label: b.name,
       where: [machineWord(b.machine ?? ''), sandboxPlace(b) ? t('jumpBound', { project: sandboxPlace(b) }) : null].filter(Boolean).join(' · '),
     })),
+    ...(view?.buckets ?? []).map((b) => ({ id: `bucket:${b.name}` as TabId, group: t('jumpBuckets'), label: b.name, where: b.provider === 'r2' ? t('bkR2') : t('bkS3') })),
     ...pages.map((p) => ({ id: p.id, group: t('jumpPages'), label: p.label, where: t('title') })),
   ]
 
@@ -460,6 +536,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
     // from a machine's page the new Store defaults to that machine (when it runs and is not broken)
     { id: 'store', label: t('newStore'), icon: <StoreGlyph size={14} />, run: () => setDialog({ kind: 'new-store', machine: active.startsWith('machine:') ? active.slice(8) : undefined }) },
     { id: 'database', label: t('connectDatabaseRow'), icon: <StoreKindGlyph kind="postgresql" size={14} mono />, run: () => setDialog({ kind: 'connect' }) },
+    { id: 'bucket', label: t('bkConnectRow'), icon: <IconArchiveOutlineRegular size={14} />, run: () => setDialog({ kind: 'bucket' }) },
     { id: 'machine', label: t('newMachine'), icon: <MachinesGlyph size={14} />, group: true, disabledReason: machineReason, run: () => { if (!machineReason) setNewMachine(true) } },
   ]
 
@@ -516,6 +593,9 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
           <HomeOverview view={view} error={storage.error} t={t} setup={more.setup} now={now} doctor={doctor} jobs={jobs} dismissed={dismissed} sandboxes={sandboxes}
             onOpen={open} onRefresh={refresh} onCheckAgain={() => setChecks((n) => n + 1)}
             onNewStore={() => setDialog({ kind: 'new-store' })} onConnect={() => setDialog({ kind: 'connect' })}
+            onConnectBucket={() => setDialog({ kind: 'bucket' })} onBucketsListed={reload}
+            onEditBucket={(name) => setDialog({ kind: 'bucket-key', bucket: name })}
+            onDisconnectBucket={disconnectBucket}
             onNewMachine={() => setNewMachine(true)} onNewSandbox={() => { if (!sandboxReason) setSandbox(true) }} sandboxReason={sandboxReason}
             onAddStore={(machine) => setDialog({ kind: 'to-machine', machine })}
             onRemoveProject={(store, project) => setDialog({
@@ -540,6 +620,28 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
         </Page>
       )
     }
+    if (id.startsWith('bucket:')) {
+      const name = id.slice(7)
+      if (!view) return <Page label={t('title')}><Card><SkeletonRows rows={4} label={t('readingStores')} className={css.skeletonPad} /></Card></Page>
+      const named = (store: StoreRow) => actionsFor(store)
+      return (
+        <Page label={t('title')}>
+          <BucketPage name={name} view={view} api={api} t={t} now={now} jobs={bucketJobs(jobs, name, dismissed, now)} on={{
+            backUp: (s, fresh) => named(s).backupTo?.(name, fresh),
+            restore: (s, file) => named(s).restore?.(name, file),
+            keepBoth: (s, file) => named(s).keepBoth?.(name, file),
+            restoreAs: (file) => setDialog({ kind: 'restore-as', bucket: name, file }),
+            editKey: () => setDialog({ kind: 'bucket-key', bucket: name }),
+            disconnect: () => disconnectBucket(name),
+            openStore: (store) => open(`store:${store}`),
+            listed: reload,
+            retry: (j) => { dismiss(j.id); act(() => retry(j)) },
+            dismiss: (j) => dismiss(j.id),
+            stop: stopJob,
+          }} />
+        </Page>
+      )
+    }
     if (id.startsWith('project:')) {
       const key = id.slice(8)
       const store = key.slice(0, key.indexOf('/'))
@@ -557,7 +659,7 @@ function StorageIde({ api, doctorT, t, openRef, sayRef, loginRef, confirmRef, ma
   return (
     <div ref={shellRef} className={css.shell}>
       <div className={css.navArea}>
-        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
+        <NavBar searchRef={setSearchTarget} t={t} history={history} crumbs={crumbsOf(active)} jump={jump} sessions={map.sessions} onSession={api.openSession} jobs={jobs} inits={inits} onStopJob={stopJob} onStopInit={(j) => stopInit(api, j.id)} exports={exportJobs} onStopExport={(j) => stopExport(api, j.id)} more={navMore} refreshing={detailReading || (fleetPage && fleetRead.status === 'loading') || (inventoryPage && storage.loading) || (active === 'overview' && catalogRead.loading)}
           onRefresh={active === 'overview' || active === 'logs' ? undefined : refresh} home={active === 'overview'} add={add} onOpen={open} />
       </div>
       {refusal}

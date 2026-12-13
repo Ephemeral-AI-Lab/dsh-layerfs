@@ -93,27 +93,10 @@
   .placeActions:has([aria-expanded='true']) { opacity: 1; }
 }
 
-/* a Sandbox's state dot (ready, a problem, on its way) and a Workspace's (idle, running): colours ease */
-.stateDot, .wsDot {
-  display: inline-block;
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  corner-shape: round;
-  background: var(--dsw-alias-label-tertiary);
-  transition: background-color 180ms ease-out, box-shadow 180ms ease-out;
-}
-.stateDot[data-tone='ok'] { background: var(--lf-tone-success-dot); }
-.stateDot[data-tone='bad'] { background: var(--lf-tone-danger-dot); }
-.stateDot[data-tone='wait'] { background: var(--lf-tone-warning-dot); }
-.wsDot { width: 7px; height: 7px; background: color-mix(in srgb, var(--dsw-alias-label-tertiary) 55%, transparent); }
-.wsDot[data-state='running'] {
-  background: var(--dsw-alias-state-business-primary);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsw-alias-state-business-primary) 20%, transparent);
-  animation: wsPulse 1600ms ease-in-out infinite;
-}
-@keyframes wsPulse { 50% { box-shadow: 0 0 0 1px color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent); } }
+/* no status dots (owner 2026-12-13): a Sandbox that is not ready dims its mark and says its state in words */
+.placeState[data-place-state='wait'] { color: var(--lf-tone-warning-fg); }
+.placeMark[data-tone='wait'],
+.placeMark[data-tone='bad'] { opacity: 0.45; filter: grayscale(1); }
 
 .machineMark {
   display: inline-flex;
@@ -128,25 +111,25 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* one Workspace: a flat row, indented under its Sandbox (its name in line with the Sandbox's): a running dot, the
-   name, its tags, changed count and last command at the end; its Branch on a second line only when it is not the
-   name. The chosen row is tinted across the list's width, with the same padding (nothing shifts). */
+/* one Workspace: a flat row, indented under its Sandbox (its folder mark in line with the Sandbox's name, measured 52px):
+   the mark, the name, its tags and changed count at the end; who runs what on a second line while a command runs, in
+   line with the name. The chosen row is tinted across the list's width, with the same padding (nothing shifts). */
 .item {
   all: unset;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto;
-  grid-template-areas: 'dot name facts' '. branch branch' '. use use';
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-template-areas: 'mark name project facts' '. use use use';
   align-items: center;
   column-gap: 8px;
   row-gap: 2px;
-  min-height: 32px;
-  padding: 6px 8px 6px 20px;
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 8px 4px 52px;
   border-radius: var(--lf-radius-row);
   cursor: pointer;
   transition: background-color 120ms ease-out;
 }
-.dot { display: inline-flex; grid-area: dot; align-items: center; justify-content: center; width: 8px; }
 .item[aria-selected='true'] {
   background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
 }
@@ -157,8 +140,12 @@
 /* the Workspace just mounted: rises in */
 .item[data-fresh] { animation: itemIn 160ms ease-out both; }
 @keyframes itemIn { from { opacity: 0; transform: translateY(4px); } }
+.itemMark { grid-area: mark; display: inline-flex; color: var(--dsw-alias-label-tertiary); }
+.item[aria-selected='true'] .itemMark { color: var(--dsw-alias-label-secondary); }
 .itemName {
   grid-area: name;
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -192,8 +179,24 @@
 }
 .itemBranch > svg { flex: none; }
 .itemBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* uncommitted changes: a quiet word in the warning tone, no badge */
-.itemChanged { flex: none; color: var(--lf-tone-warning-fg); }
+/* uncommitted changes: the number alone, in the warning tone; ↗ when the Branch moved since the mount */
+.itemChanged { flex: none; min-width: 12px; text-align: end; font-weight: 500; color: var(--lf-tone-warning-fg); }
+.itemMoved { flex: none; color: var(--lf-tone-warning-fg); }
+/* the Workspace's project beside its name (lists that span projects): grey words, the violet glyph */
+.itemProject {
+  display: inline-flex;
+  grid-area: project;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+}
+.itemProject > svg { flex: none; color: var(--lf-bough-2); }
+.itemProjectText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .itemWhen { flex: none; }
 .itemUse {
   display: block;
@@ -229,9 +232,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .press, .item, .stateDot, .wsDot, .placeActions { transition: none; }
+  .press, .item, .placeActions { transition: none; }
   .press:active:not(:disabled) { transform: none; }
-  .wsDot[data-state='running'], .item[data-fresh] { animation: none; }
+  .item[data-fresh] { animation: none; }
 }
 
 /* Single / Split (machine page redesign, 2026-12-11) */
@@ -307,3 +310,97 @@
   .split { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 1fr); }
   .split[data-split='3'] > .splitPane:first-child { grid-row: auto; }
 }
+
+/* ---------- the rail, IDE layout (owner 2026-12-12) */
+/* a Sandbox's fold chevron, before its square (an empty one keeps the column) */
+.placeFold {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--lf-radius-mark);
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+  transition: transform 140ms ease-out;
+}
+.placeFold[aria-expanded='false'] { transform: rotate(-90deg); }
+.placeFold:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link); }
+.placeHead { padding-inline-start: 2px; gap: 6px; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.sideFilter { flex: none; margin: 0 0 8px 8px; }
+.sideNone { margin: 0; padding: 8px; font-size: 12px; color: var(--dsw-alias-label-tertiary); }
+
+/* the rail's footer: idle Sandboxes as chips, each with its + (and its ⋯ on hover) */
+.idle {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 0 4px 8px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+}
+.idleTitle { font-size: 12px; line-height: 16px; color: var(--dsw-alias-label-tertiary); }
+.idleChips { display: flex; flex-wrap: wrap; gap: 6px; }
+.idleChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 2px 0 8px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  border-radius: var(--lf-radius-pill); corner-shape: round;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.idleChip > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.idleName { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idleAdd {
+  all: unset;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%; corner-shape: round;
+  color: var(--dsw-alias-label-tertiary);
+  cursor: pointer;
+}
+.idleAdd:focus-visible { outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link); }
+.idleChip :global(button):not(.idleAdd) { width: 20px; min-width: 20px; height: 20px; padding: 0; }
+@media (hover: hover) {
+  .idleAdd:hover { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+  .idleChip > :last-child:not(.idleAdd):not(.idleName) { display: none; }
+  .idleChip:hover > :last-child, .idleChip:focus-within > :last-child { display: inline-flex; }
+}
+
+/* a Workspace's hover card (DSH's inline card, the menu material): its name, then label / value rows. Its wrapper is
+   a block here, a row of the list (the inline card's wrapper is inline by default). */
+.rowHover { display: block; min-width: 0; }
+.rowHover > span { display: block; min-width: 0; }
+.card {
+  display: flex; flex-direction: column; gap: 8px; min-width: 220px; max-width: 300px; padding: 2px 0;
+  /* portaled out of the page: its own lane hues (the Branch's dot) */
+  --lane-0: var(--lf-bough-1); --lane-1: var(--lf-bough-2); --lane-2: var(--lf-bough-3);
+  --lane-3: var(--lf-bough-4); --lane-4: var(--lf-bough-5); --lane-5: var(--lf-bough-6);
+}
+.cardTitle { font-size: 13px; font-weight: 500; line-height: 18px; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.cardFacts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 12px; line-height: 18px; }
+.cardRow { display: contents; }
+.cardKey { color: var(--dsw-alias-label-tertiary); }
+.cardValue { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; color: var(--dsw-alias-label-primary); overflow-wrap: anywhere; }
+.cardValue > svg { flex: none; color: var(--lf-bough-2); }
+.cardHue { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; corner-shape: round; background: var(--hue); }
+.cardQuiet { color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }
+.cardWarn { color: var(--lf-tone-warning-fg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .placeFold { transition: none; }
+}
+
+/* nothing mounted: the title and its button where the Workspace would show */
+.paneNone { align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }

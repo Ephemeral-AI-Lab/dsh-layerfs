@@ -7,13 +7,14 @@
 //   node --test test/session-projects.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { build } from 'esbuild'
 import { miniReact } from './mini-react.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const src = (p) => readFileSync(join(root, p), 'utf8')
 mkdirSync(join(root, 'lib'), { recursive: true })
 const out = mkdtempSync(join(root, 'lib', '.test-session-projects-'))
 await build({
@@ -235,8 +236,13 @@ test('the checkpoint\'s buttons: one Fork/Restore pair per entry; each sends its
   assert.equal(M.text(oneForks[0]), t('trajForkHere'))
 })
 
+test('session History: every Branch, no by-this-session filter', () => {
+  assert.doesNotMatch(src('src/client/views/FileViews.tsx'), /sessionFilter|historyBySession/)
+  assert.doesNotMatch(src('src/client/files/ProjectHistory.tsx'), /sessionFilter|bySession|data-history-by-session/)
+})
+
 test('locale: every key the bind-by-use views use exists in en and zh', () => {
-  for (const key of ['pickerLabel', 'pickerPosition', 'pickerRenamed', 'pickerGone', 'pickerOpenPage', 'pickerUnreachable', 'historyBySession', 'mountsNoneSession', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
+  for (const key of ['pickerLabel', 'pickerPosition', 'pickerRenamed', 'pickerGone', 'pickerOpenPage', 'pickerUnreachable', 'mountsNoneSession', 'mountsInOther', 'trajForkEntry', 'trajRestoreEntry', 'trajRestoreEntryTitle', 'trajRestoredEntry', 'projectsReadFailed', 'projectsStale']) {
     for (const lang of ['en', 'zh']) assert.ok(M.viewsLocales[lang][key], `${lang}.${key}`)
   }
 })

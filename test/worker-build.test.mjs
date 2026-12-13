@@ -111,9 +111,9 @@ test('Home and the Machines list show both builds where people look, with Start 
   assert.match(home, /if \(confirmsStart\(m\)\) \{ setStartBuild\(m\); return Promise\.resolve\(\) \}/)
   assert.match(home, /onRestart=\{restart\}/)
   assert.match(home, /<StartWithBuildDialog m=\{startBuild\}/)
-  // the board row and its Peek, and the machine page, read the view's build and the probe's worker
+  // the board row and the machine page read the view's build and the probe's worker
   const board = src('src/client/machines/Board.tsx')
-  assert.equal((board.match(/otherBuildOf\(m, live, view\.build\)/g) ?? []).length, 2)
+  assert.equal((board.match(/otherBuildOf\(m, live, view\.build\)/g) ?? []).length, 1)
   assert.match(src('src/client/machines/MachineDetail.tsx'), /otherBuildOf\(m, live, view\.build\)/)
   assert.match(src('src/client/storage/HomeCards.tsx'), /otherBuildOf\(host, fleet\?\.live\[host\.name\], fleet\?\.build\)/)
 })

@@ -4,52 +4,40 @@
  * headings. A row is one line, as on the Machines board: the Store's icon and
  * name (opens the Store page), the kind's cells, the Store's ⋯ menu; at a
  * narrow width the cells go under the name. Pressing a row opens the Store's
- * Peek in the page's right dock (ui/Peek.tsx), one at a time.
+ * page.
  * Glyphs keep their brand colours; a state dot sits on a glyph's corner.
  *
  *   SQLite row      projects · its one machine (or the running operation) ·
- *                   size; the machine's name opens it. Its Peek: Projects,
- *                   Size, Lives on; Projects (Add); Add project.
+ *                   size; the machine's name opens it.
  *   PostgreSQL row  projects · machines (one icon per provider, with a count
  *                   and the worst reach's dot; Attach when none) · address
- *                   (or the host's failure and Edit connection…). Its Peek:
- *                   Projects, Machines, Address, host reach; Projects (Add)
- *                   and Machines (reach, detach ×); Check, Attach machine.
+ *                   (or the host's failure and Edit connection…).
  *
  * The pieces ReachWord, CopyAddress and RunsOnList are shared with the
  * PostgreSQL Store page and the machine page's Stores tab. The numbers come
  * from store-rows.ts.
  */
 import { createPortal } from 'react-dom'
-import { sandboxProjects, sandboxStores } from '../machines/model.ts'
+import { sandboxStores } from '../machines/model.ts'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Button, IconArchiveOutlineRegular, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconCloseOutlineRegular, IconCopyOutlineRegular, IconPlusOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import clsx from 'clsx'
 import { arrivedClass, useArrived } from '../ui/motion-kit.tsx'
 import { StatusDot } from '../ui/StatusDot.tsx'
-import { enc, type LayerfsApi } from '../api.ts'
-import { ago, bytes, when } from '../files/format.ts'
+import { type LayerfsApi } from '../api.ts'
+import { ago, bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesMaybe } from '../machines/context.tsx'
 import { MachineGlyph, SandboxGlyph } from '../machines/icons.tsx'
-import mcss from '../machines/machines.module.css'
-import { LayerfsGlyph } from '../overview/glyph.tsx'
-import { useQuery } from '../ui/use-query.ts'
-import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
 import { JobLine } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
-import { canAddProject, canUpgrade, cardJob, compactWaitsFor, brokenWords, formatChip, formatTip, formatWords, storeTip } from './model.ts'
-import { Peek, PeekFacts, PeekItem, PeekItems, PeekLink, PeekNote, PeekSection, PeekStats, StateChip, type PeekFact, type Tone } from '../ui/index.tsx'
-import { sandboxRuns } from '../machines/stats.ts'
-import { dateOnly } from '../ui/locale-sync.ts'
+import { busyOp, busyWords, cardJob, brokenWords, formatChip, formatTip, storeTip } from './model.ts'
+import { StateChip } from '../ui/index.tsx'
 import { StoreGlyph } from './parts.tsx'
 import { StoreMenu, type StoreActions } from './StoreCard.tsx'
-import { detachBlocked, projectRowSize, runningByProject, type StoreProjectsView } from './store-page.ts'
-import {
-  capped, dotState, LIST_ROWS, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus,
-  REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus,
-} from './store-rows.ts'
+import { detachBlocked } from './store-page.ts'
+import { capped, dotState, pgAddress, pgSummary, providerBeside, providerGroups, reachStatus, REACH_LABEL, sqliteState, sqliteTone, type GroupMember, type ProviderGroupOf, type ReachStatus } from './store-rows.ts'
 import { byActivity, newest } from '../ui/activity-order.ts'
 import type { PgCheck, StorageJob, StorageView, StoreRow } from './types.ts'
 import css from './StoreRows.module.css'
@@ -82,16 +70,6 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
     s.postgresql?.host?.at,
     ...props.jobs.filter(job => job.store === s.name).map(job => job.ended ?? job.started),
   ), s => s.name)
-  const mem = usePeekMemory('home/stores')
-  const peek = resolvePeek(mem, shown.map((s) => s.name))
-  const setPeek = mem.set
-  const toggle = (name: string) => setPeek(peek === name ? null : name)
-  const peeked = peek === null ? undefined : shown.find((s) => s.name === peek)
-  const move = (delta: number) => {
-    const at = shown.findIndex((s) => s.name === peek)
-    const next = shown[(at + delta + shown.length) % shown.length]
-    if (next) setPeek(next.name)
-  }
   // the PostgreSQL Stores being checked now: their rows say `checking`
   const [checking, setChecking] = useState<ReadonlySet<string>>(() => new Set())
   const mark = (names: readonly string[], on: boolean) => setChecking((prev) => { const next = new Set(prev); for (const n of names) { if (on) next.add(n); else next.delete(n) } return next })
@@ -125,36 +103,31 @@ export function StoreRows(props: StoreRowsProps): ReactNode {
           </div>
           <ul className={css.rows} aria-label={t('ovStores')}>
             {shown.map(s => s.kind === 'postgresql'
-              ? <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} checking={checking.has(s.name)} onCheck={() => { void check(s) }} arrived={arrived.has(s.name)} />
-              : <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} open={peek === s.name} onToggle={() => toggle(s.name)} arrived={arrived.has(s.name)} />)}
+              ? <PgRow key={s.name} {...props} actionsFor={actionsFor} s={s} checking={checking.has(s.name)} onCheck={() => { void check(s) }} arrived={arrived.has(s.name)} />
+              : <SqliteRow key={s.name} {...props} actionsFor={actionsFor} s={s} arrived={arrived.has(s.name)} />)}
           </ul>
         </div>
       </section>
-      {peeked ? (
-        <StorePeek key={peeked.name} {...props} actionsFor={actionsFor} s={peeked} checking={checking.has(peeked.name)} onCheck={() => { void check(peeked) }}
-          onClose={() => setPeek(null)} onMove={shown.length > 1 ? move : undefined} />
-      ) : null}
     </div>
   )
 }
 
-/** `open`: its Peek is open; `onToggle` opens or closes it. */
-interface RowProps extends StoreRowsProps { s: StoreRow, open: boolean, onToggle: () => void, /** It arrived after the list first drew: it fades in. */ arrived?: boolean }
+interface RowProps extends StoreRowsProps { s: StoreRow, /** It arrived after the list first drew: it fades in. */ arrived?: boolean }
 
 /**
  * A row's head, one line, as on the Machines board: the Store's icon with its
  * dot and its name (opens the Store page), the kind's cells, then the
- * Store's ⋯ menu. Pressing the head opens the Store's Peek; a cell's own
+ * Store's ⋯ menu. Pressing the head opens the Store's page; a cell's own
  * links and buttons stop there.
  */
-function Head({ s, open, onToggle, icon, cells, menu, onOpen, t }: {
-  s: StoreRow, open: boolean, onToggle: () => void, icon: ReactNode, cells: ReactNode, menu: ReactNode, onOpen: () => void, t: StorageT
+function Head({ s, icon, cells, menu, onOpen, t }: {
+  s: StoreRow, icon: ReactNode, cells: ReactNode, menu: ReactNode, onOpen: () => void, t: StorageT
 }): ReactNode {
   const chip = formatChip(s.format, t)
   return (
-    <div className={css.head} data-kind={s.kind} onClick={onToggle} data-peeked={open || undefined} aria-selected={open} role="row" tabIndex={0}
-      title={t('pkShow', { name: s.name })}
-      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle() } }}>
+    <div className={css.head} data-kind={s.kind} onClick={onOpen} role="row" tabIndex={0}
+      title={t('openStore', { name: s.name })}
+      onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onOpen() } }}>
       <span className={css.main}>
         {icon}
         <button type="button" className={clsx(css.linkPlain, css.name)} data-flip-open={`store:${s.name}`} title={t('openStore', { name: s.name })} onClick={(e) => { stop(e); onOpen() }}>{s.name}</button>
@@ -179,30 +152,8 @@ function StoreIcon({ kind, tone, label, flip }: { kind: Kind, tone: ReachStatus[
   )
 }
 
-/** A line's glyph, with its state's dot on the corner (none when `quiet` and fine). */
-function LineGlyph({ glyph, tone, quiet }: { glyph: ReactNode, tone: ReachStatus['tone'], quiet?: boolean }): ReactNode {
-  return (
-    <span className={clsx(mcss.lineIcon, css.lineGlyph)} aria-hidden="true">
-      {glyph}
-      {quiet && (tone === 'ok' || tone === 'idle') ? null : tone === 'ongoing' ? <StatusDot className={css.iconDot} state="ongoing" size={8} /> : <StatusDot className={css.iconDot} state={dotState(tone)} size={6} />}
-    </span>
-  )
-}
 
-/** An unfolded row's section head, as on the Machines board: title, count (and `meta`), then its actions at the end. */
-function PaneHead({ title, count, meta, children }: { title: string, count?: number | undefined, meta?: string | null | undefined, children?: ReactNode }): ReactNode {
-  return (
-    <header className={mcss.columnHead}>
-      <h3 className={mcss.columnTitle}>{title}</h3>
-      {count !== undefined ? <span className={mcss.columnCount}>{count}</span> : null}
-      {meta ? <span className={mcss.columnCount}>{meta}</span> : null}
-      <span className={mcss.columnSpacer} />
-      {children}
-    </header>
-  )
-}
 
-const plusSmall = <IconPlusOutlineRegular size={11} />
 
 /**
  * Members as icons, one per provider: several of one kind share an icon with
@@ -290,7 +241,7 @@ export function CopyAddress({ text, t }: { text: string, t: StorageT }): ReactNo
 // ---------- PostgreSQL ----------
 
 function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): ReactNode {
-  const { s, t, view, open, onToggle, now } = props
+  const { s, t, view, now } = props
   const on = props.actionsFor(s)
   const mc = useMachinesMaybe()
   const checkingSides = new Set(props.checking ? ['host', ...(s.attached ?? []).map((a) => a.machine)] : [])
@@ -327,7 +278,7 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
             <button type="button" className={css.link} onClick={(e) => { stop(e); on.editConnection() }}>{t('pgEditConnectionShort')}</button>
           </span>
         ) : address ? (
-          // the database's name, never a cut address: the address is its tip and the Peek's (design spec 2026-12-11)
+          // the database's name, never a cut address: the address is its tip (design spec 2026-12-11)
           <span className={css.address}>
             <span className={css.dbName} title={address}>{s.postgresql?.database || address}</span>
             <CopyAddress text={s.postgresql?.url ?? address} t={t} />
@@ -338,7 +289,7 @@ function PgRow(props: RowProps & { checking: boolean, onCheck: () => void }): Re
   )
   return (
     <li className={clsx(css.row, props.arrived && arrivedClass)} data-store={s.name} data-kind="postgresql" data-host={sum.host.key}>
-      <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
+      <Head s={s} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
         icon={<StoreIcon kind="postgresql" tone={sum.host.tone} label={hostTip} flip={`store:${s.name}`} />}
         menu={<StoreMenu store={s} on={on} t={t} onOpen={() => props.onOpenStore(s.name)} />} />
     </li>
@@ -392,229 +343,13 @@ export function RunsOnList({ s, view, t, on, checking, sandboxes, cap, onMore }:
 
 // ---------- projects (both kinds) ----------
 
-/**
- * A Store's projects in its Peek: the name (opens the project), the
- * Sandboxes running it, and its Size (main's files, projectRowSize: the
- * same figure as every other page), largest first.
- * LIST_ROWS lines, then "+N more" (the Store page). `stale`: the host cannot
- * reach the database, so the list is greyed and a note says when LayerFS
- * last read the Store (`observed_at`).
- */
-function PeekProjects({ api, s, t, now, sandboxes, onOpenProject, onOpenStore, stale, action }: {
-  api: LayerfsApi, s: StoreRow, t: StorageT, now: number, sandboxes?: Sandboxes | undefined
-  onOpenProject: (key: string) => void, onOpenStore: (name: string) => void, stale?: boolean, action?: ReactNode
-}): ReactNode {
-  const q = useQuery(() => api.call<StoreProjectsView>('GET', `/api/stores/${enc(s.name)}/projects`), [api, s.name],
-    { refresh: [s.projects.length, s.size?.bytes], cache: `store-projects:${s.name}` })
-  const running = runningByProject(s.name, (sandboxes ?? []).flatMap((b) => sandboxProjects(b).map((project) => ({ project, state: b.state, live: b.live }))))
-  const rows = (q.data?.projects ?? s.projects.map((name) => ({ name, totals: null, last: null }) as never)).map((p: StoreProjectsView['projects'][number]) => ({
-    name: p.name, bytes: projectRowSize(p)?.bytes ?? null,
-    boxes: running.get(p.name) ?? 0,
-  })).sort((a, b) => (b.bytes ?? -1) - (a.bytes ?? -1) || a.name.localeCompare(b.name))
-  const { shown, more } = capped(rows, LIST_ROWS)
-  const tt = t as Translate
-  return (
-    <PeekSection title={t('tabProjects')} count={s.projectsCount ?? rows.length} action={action} data={{ 'data-peek-list': 'projects', 'data-stale': stale ? '' : undefined }}
-      empty={q.error && !q.data ? t('rowProjectsUnread') : action ? t('rowProjectsEmpty') : t('msNoProjects')}
-      more={more ? <PeekLink onClick={() => onOpenStore(s.name)}>{t('pkMore', { n: more })}</PeekLink> : null}>
-      {stale ? <PeekNote tone="neutral">{s.observedAt ? t('rowLastRead', { when: ago(s.observedAt, now, tt) }) : t('rowLastReadPlain')}</PeekNote> : null}
-      {shown.length ? (
-        <PeekItems>
-          {shown.map((r) => (
-            <PeekItem key={r.name} icon={<LayerfsGlyph size={14} />} name={r.name} title={r.name} onClick={() => onOpenProject(`${s.name}/${r.name}`)}
-              end={(
-                <>
-                  {r.boxes ? <span className={css.boxes} title={t(r.boxes === 1 ? 'pgSandboxOne' : 'pgSandboxes', { n: r.boxes })}><SandboxGlyph size={12} />{r.boxes}</span> : null}
-                  <span title={t('ovSizeFilesTitle')}>{r.bytes === null ? (q.loading || !q.data ? '…' : '—') : bytes(r.bytes)}</span>
-                </>
-              )} />
-          ))}
-        </PeekItems>
-      ) : null}
-    </PeekSection>
-  )
-}
 
-/** A status tone as a Peek tone. */
-/** A reach tone as a state chip's: a dot and a word, the ongoing dot while it checks. */
-const reachChip = (tone: ReachStatus['tone']): { tone: Tone, live: boolean, dot: boolean } => (
-  { tone: tone === 'ok' ? 'success' : tone === 'ongoing' ? 'info' : tone === 'idle' ? 'neutral' : tone, live: tone === 'ongoing', dot: tone !== 'ongoing' })
-const upper = (w: string) => w.charAt(0).toUpperCase() + w.slice(1)
 
-/**
- * A Store's Peek (ui/Peek.tsx). SQLite: Projects, Size and Lives on as
- * tiles; its Projects (Add); Add project, Open →. PostgreSQL: Projects, Machines,
- * Address and the host's reach; its Projects (Add) and Machines (reach and
- * its fix, detach ×); Check, Attach machine, Open →.
- */
-export function StorePeek(props: StoreRowsProps & { s: StoreRow, checking: boolean, onCheck: () => void, onClose: () => void, onMove?: ((delta: number) => void) | undefined }): ReactNode {
-  const { s, t, view, now } = props
-  const on = props.actionsFor(s)
-  const mc = useMachinesMaybe()
-  const tt = t as Translate
-  const job = cardJob(props.jobs, s.name, props.dismissed, now)
-  const running = !!job && !job.ended
-  const projects = s.projectsCount ?? s.projects.length
-  const chip = formatChip(s.format, t)
-  const add = (enabled: boolean) => (enabled ? <PeekLink icon={plusSmall} onClick={on.addProject}>{t('pkAdd')}</PeekLink> : null)
-  const openStore = { label: t('ovOpen'), onClick: () => props.onOpenStore(s.name) }
-  const common = {
-    label: s.name, title: s.name, mono: true, closeLabel: t('close'), resizeLabel: t('pkResize'), onClose: props.onClose, onMove: props.onMove, focusKey: s.name,
-    data: { 'data-store-peek': s.name } as Record<`data-${string}`, string>, open: openStore,
-  }
-  const users = (props.sandboxes ?? []).filter((b) => sandboxStores(b).includes(s.name))
-  const usersRunning = users.filter(sandboxRuns).length
-  const format = formatWords(s.format, t)
-  const created: PeekFact | null = s.created
-    ? { label: t('factCreated'), value: dateOnly(s.created, { year: 'numeric', month: 'short', day: 'numeric' }), aside: ago(s.created, now, tt), title: when(s.created) }
-    : null
-  // Upgrade… goes with the Store's format (#804): offered only when its format or fix names store upgrade, never while a job holds it
-  const upgradable = !!on.upgrade && canUpgrade(s, { upgrade: true })
-  const upgradeBlocked = running || s.job ? t('storeNeedsOpFinish') : null
-  const formatFact: PeekFact | null = format ? {
-    label: t('factFormat'), value: format, title: formatTip(s.format, t) ?? undefined,
-    aside: upgradable ? <button type="button" className={css.link} disabled={upgradeBlocked !== null} title={upgradeBlocked ?? undefined} onClick={on.upgrade} data-store-upgrade-fact={s.name}>{t('upgradeStore')}</button> : undefined,
-  } : null
-  const upgradeButton = upgradable
-    ? <Button variant="outline" size="sm" disabled={upgradeBlocked !== null} title={upgradeBlocked ?? undefined} onClick={on.upgrade} data-store-upgrade={s.name}>{t('upgradeStore')}</Button>
-    : null
-  const usedBy: PeekFact = {
-    label: t('ptSandboxes'), value: users.length ? t(users.length === 1 ? 'pkUsedByOne' : 'pkUsedBy', { n: users.length }) : t('pkUsedByNone'),
-    aside: usersRunning ? t('spRunningN', { n: String(usersRunning) }) : undefined,
-  }
-  // Compact… (it confirms first): LayerFS compacts the Store where it lives; the button says why it waits
-  const compactBlocked = compactWaitsFor(s, t, running)
-  const compactButton = (
-    <Button variant="outline" size="sm" icon={<IconArchiveOutlineRegular size={13} />} disabled={compactBlocked !== null} title={compactBlocked ?? t('compactTip')}
-      onClick={on.compact} data-store-compact={s.name}>{t('compactStore')}</Button>
-  )
-  const formatChipNode = chip ? <span data-store-format={s.format?.status}><StateChip tone={chip.tone} label={chip.label} dot title={formatTip(s.format, t) ?? undefined} /></span> : null
-  if (s.kind === 'postgresql') {
-    const checkingSides = new Set(props.checking ? ['host', ...(s.attached ?? []).map((a) => a.machine)] : [])
-    const sum = pgSummary(s, view, checkingSides)
-    const hostFailed = sum.host.tone === 'danger'
-    const address = pgAddress(s)
-    const rows = s.attached ?? []
-    const pg = s.postgresql ?? null
-    return (
-      <Peek {...common} icon={<StoreGlyph kind="postgresql" size={20} />} iconTone={hostFailed ? 'danger' : upgradable ? 'warning' : 'accent'}
-        state={<><StateChip {...reachChip(sum.host.tone)} label={upper(t(REACH_LABEL[sum.host.key]))} title={sum.host.detail ?? undefined} />{formatChipNode}</>}
-        sub={address ? <span className={css.mono} title={address}>{address}</span> : t('rowNoAddress')}
-        actions={(
-          <>
-            <Button variant="primary" size="sm" icon={props.checking ? <StatusDot state="ongoing" size={11} /> : <IconRefreshOutlineRegular size={13} />} disabled={props.checking} onClick={props.onCheck}>
-              {props.checking ? t('stChecking') : t('pgCheck')}
-            </Button>
-            <Button variant="outline" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={on.attach}>{t('rowAttachMachine')}</Button>
-            {upgradeButton}
-            {compactButton}
-            {address ? <CopyAddress text={s.postgresql?.url ?? address} t={t} /> : null}
-          </>
-        )}>
-        {hostFailed ? (
-          <PeekNote tone="danger">
-            <ReachWord status={sum.host} t={t} bare compact />
-            {' · '}<button type="button" className={css.link} onClick={on.editConnection}>{t('pgEditConnectionShort')}</button>
-          </PeekNote>
-        ) : null}
-        <PeekStats items={[
-          { label: t('tabProjects'), value: projects.toLocaleString() },
-          { label: t('ovMachines'), value: rows.length.toLocaleString() },
-          { label: t('ptSandboxes'), value: users.length.toLocaleString() },
-          { label: t('pkChecked'), value: pg?.host?.at ? ago(pg.host.at, now, tt) : t('pkNever'), title: pg?.host?.at ? when(pg.host.at) : undefined, tone: pg?.host?.at ? undefined : 'neutral' },
-        ]} />
-        <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>
-          <PeekFacts items={[
-            pg?.server ? { label: t('factServer'), value: pg.server, mono: true, title: pg.host?.version ?? undefined, aside: pg.host?.latencyMs != null && pg.host.latencyMs >= 1 ? `${Math.round(pg.host.latencyMs)} ms` : undefined } : null,
-            pg?.database ? { label: t('pgDatabase'), value: pg.database, mono: true } : null,
-            pg?.user ? { label: t('pgUser'), value: pg.user, mono: true } : null,
-            pg && pg.passwordSaved !== null ? {
-              label: t('pgPasswordValue'), value: upper(pg.passwordSaved ? t('pgPasswordSaved') : t('pgPasswordNotSaved')),
-              aside: pg.passwordChangedAt ? t('pgPasswordChanged', { when: ago(pg.passwordChangedAt, now, tt) }) : undefined,
-            } : null,
-            pg ? { label: t('pkCommitMode'), value: pg.synchronousCommit ? `synchronous_commit = ${pg.synchronousCommit}` : t('pkCommitDefault'), mono: !!pg.synchronousCommit } : null,
-            formatFact,
-            created,
-          ]} />
-        </PeekSection>
-        <PeekProjects {...props} stale={hostFailed} action={add(canAddProject(s))} />
-        <PeekSection title={t('ovMachines')} count={rows.length} data={{ 'data-peek-list': 'machines' }}
-          action={<PeekLink icon={plusSmall} onClick={on.attach}>{t('pkAttach')}</PeekLink>} empty={t('rowNoMachinesBody')}>
-          {rows.length ? (
-            <PeekItems>
-              {rows.map((a) => {
-                const record = view.machines.find((m) => m.name === a.machine)
-                const status = reachStatus(a.reach, { checking: checkingSides.has(a.machine), machine: record ? { state: record.state, reason: record.reason ?? null } : null })
-                const boxes = (props.sandboxes ?? []).filter((b) => b.machine === a.machine && sandboxStores(b).includes(s.name)).length
-                const provider = mc?.kind(record?.platform ?? '') ?? record?.platform ?? ''
-                const busy = boxes ? detachBlocked(boxes, a.machine, t) : null
-                return (
-                  <PeekItem key={a.machine} icon={<MachineGlyph platform={record?.platform ?? ''} size={14} />} name={a.machine} meta={providerBeside(a.machine, provider)}
-                    title={provider ? `${a.machine} · ${provider}` : a.machine} onClick={() => on.openMachine(a.machine)} data={{ 'data-machine': a.machine }}
-                    end={(
-                      <>
-                        {boxes ? <span className={css.boxes} title={busy ?? undefined}><SandboxGlyph size={12} />{boxes}</span> : null}
-                        <ReachWord status={status} t={t} machine={a.machine} compact />
-                      </>
-                    )}
-                    trailing={(
-                      <button type="button" className={css.detach} disabled={!!busy} aria-label={t('rowDetach', { machine: a.machine })} title={busy ?? t('rowDetach', { machine: a.machine })} onClick={() => on.detach(a.machine)}>
-                        <IconCloseOutlineRegular size={11} />
-                      </button>
-                    )} />
-                )
-              })}
-            </PeekItems>
-          ) : null}
-        </PeekSection>
-      </Peek>
-    )
-  }
-  const machine = view.machines.find((m) => m.name === s.machine)
-  const state = sqliteState(s, machine?.state, job)
-  const stateWord = t(state === 'ready' ? 'rowSqliteReady' : state === 'busy' ? 'rowSqliteBusy' : state === 'stopped' ? 'stMachineStopped' : 'rowSqliteAttention')
-  return (
-    <Peek {...common} icon={<StoreGlyph kind="sqlite" size={20} />} iconTone={state === 'attention' ? 'danger' : upgradable ? 'warning' : state === 'stopped' ? undefined : 'accent'}
-      state={<><StateChip {...reachChip(sqliteTone(state))} label={upper(stateWord)} />{formatChipNode}</>}
-      sub={<><MachineGlyph platform={machine?.platform ?? ''} size={12} /><span>{s.machine ?? '?'}</span><span>· {t('sqlite')}</span></>}
-      actions={(
-        <>
-          {canAddProject(s) && !running ? <Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={13} />} onClick={on.addProject}>{t('addProject')}</Button> : null}
-          {upgradeButton}
-          {compactButton}
-        </>
-      )}>
-      {running && job ? <div className={css.peekJob}><JobLine job={job} t={t} /></div> : null}
-      {state === 'stopped' && s.machine ? (
-        <PeekNote tone="warning">
-          {upper(stateWord)}{' · '}<button type="button" className={css.link} aria-label={t('startMachine', { machine: s.machine })} onClick={on.start}>{t('rowStart')}</button>
-        </PeekNote>
-      ) : null}
-      <PeekStats items={[
-        { label: t('tabProjects'), value: projects.toLocaleString() },
-        { label: t('colSize'), value: s.size ? bytes(s.size.bytes) : t('sizeUnavailable'), title: s.size?.stale && s.size.seen ? t('rowLastRead', { when: ago(s.size.seen, now, tt) }) : t('rowStoreSizeTip') },
-        { label: t('pkLivesOn'), value: s.machine ?? '—' },
-      ]} />
-      <PeekSection title={t('pkDetails')} data={{ 'data-peek-list': 'details' }}>
-        <PeekFacts items={[
-          s.machine ? {
-            label: t('ptMachine'), icon: <MachineGlyph platform={machine?.platform ?? ''} size={13} />, value: s.machine, onClick: () => on.openMachine(s.machine!),
-            aside: mc?.kind(machine?.platform ?? '') ?? machine?.platform ?? undefined,
-          } : null,
-          formatFact,
-          usedBy,
-          created,
-        ]} />
-      </PeekSection>
-      <PeekProjects {...props} action={add(canAddProject(s) && !running)} />
-    </Peek>
-  )
-}
 
 // ---------- SQLite ----------
 
 function SqliteRow(props: RowProps): ReactNode {
-  const { s, t, view, now, open, onToggle } = props
+  const { s, t, view, now } = props
   const on = props.actionsFor(s)
   const mc = useMachinesMaybe()
   const job = cardJob(props.jobs, s.name, props.dismissed, now)
@@ -626,7 +361,9 @@ function SqliteRow(props: RowProps): ReactNode {
   const place = s.machine ?? '?'
   const tone = sqliteTone(state)
   const provider = mc?.kind(machine?.platform ?? '') ?? machine?.platform ?? ''
-  const stateWord = t(state === 'ready' ? 'rowSqliteReady' : state === 'busy' ? 'rowSqliteBusy' : state === 'stopped' ? 'stMachineStopped' : 'rowSqliteAttention')
+  // a busy row names what runs ("Backing up", "Restoring"); its tip says what still works
+  const opNow = state === 'busy' ? busyOp(s, job) : null
+  const stateWord = opNow ? busyWords(opNow, t) : t(state === 'ready' ? 'rowSqliteReady' : state === 'busy' ? 'rowSqliteBusy' : state === 'stopped' ? 'stMachineStopped' : 'rowSqliteAttention')
   const machineCell = (
     <span className={css.machine} title={provider ? `${place} · ${provider}${state === 'stopped' ? ` · ${stateWord}` : ''}` : place}>
       <MachineGlyph platform={machine?.platform ?? ''} size={14} />
@@ -639,7 +376,7 @@ function SqliteRow(props: RowProps): ReactNode {
   const cells = running && job ? (
     <>
       {count}
-      <span className={clsx(css.cell, css.job)} data-cell="job" onClick={stop}><JobLine job={job} t={t} /></span>
+      <span className={clsx(css.cell, css.job)} data-cell="job" onClick={stop}><JobLine job={job} t={t} onStop={on.stopJob ? () => on.stopJob!(job) : undefined} /></span>
     </>
   ) : (
     <>
@@ -653,7 +390,7 @@ function SqliteRow(props: RowProps): ReactNode {
   )
   return (
     <li className={clsx(css.row, props.arrived && arrivedClass)} data-store={s.name} data-kind="sqlite" data-state={state}>
-      <Head s={s} open={open} onToggle={onToggle} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
+      <Head s={s} t={t} cells={cells} onOpen={() => props.onOpenStore(s.name)}
         icon={<StoreIcon kind="sqlite" tone={tone} label={stateWord} flip={`store:${s.name}`} />}
         menu={<StoreMenu store={s} on={on} t={t} runningJob={running} onOpen={() => props.onOpenStore(s.name)} />} />
     </li>

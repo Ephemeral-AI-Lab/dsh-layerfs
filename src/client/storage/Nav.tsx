@@ -14,16 +14,20 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react'
 import clsx from 'clsx'
-import { Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconSettingsOutlineRegular, Menu, MenuItemButton, Modal, ShortcutKeys, modalSelector } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular, IconChevronRightOutlineRegular, IconEllipsisOutlineRegular, IconPlusOutlineRegular, IconRefreshOutlineRegular, IconSearchOutlineRegular, IconStopFillRegular, IconSettingsOutlineRegular, Menu, MenuItemButton, Modal, ShortcutKeys, modalSelector } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import { LogsPanelIcon } from '../logs/index.tsx'
 import { setupDialog } from '../setup/store.ts'
 import type { SessionsSource } from '../views/hooks.ts'
 import type { StorageT } from './locale.ts'
-import { doingWords, jobPercent } from './model.ts'
+import { doingWords, jobPercent, stopBlocked, waitWords } from './model.ts'
+import { INIT_NO_STOP, initPercent, initProject } from './inits.ts'
+import { StopIcon } from './StopIcon.tsx'
+import { ProgressBar } from '../ui/ProgressBar.tsx'
+import { percentOf as exportPercent, running as exportRunning, stoppable as exportStoppable, type ProjectExport } from '../exports/model.ts'
 import { forgetPages, visitPage, type PageHistory, type TabId } from './tabs.ts'
 import { rankJump } from './jump-rank.ts'
-import type { StorageJob } from './types.ts'
+import type { ProjectInitJob, StorageJob } from './types.ts'
 import { EASE_MOVE, FADE_MS, cancelMotion, fade, isTouchLayout, reducedMotion } from '../ui/flip.ts'
 import css from './Nav.module.css'
 
@@ -117,6 +121,18 @@ export interface NavBarProps {
   onSession: (id: string) => void
   jump: readonly JumpItem[]
   jobs: readonly StorageJob[]
+  /** Add project jobs running (storage/inits.ts). */
+  inits?: readonly ProjectInitJob[] | undefined
+  /** Stop a Store's job; none hides its Stop. */
+  onStopJob?: ((job: StorageJob) => Promise<unknown>) | undefined
+  onStopInit?: ((job: ProjectInitJob) => Promise<unknown>) | undefined
+  /** Exports running (exports/model.ts), with their Stop. */
+  exports?: readonly ProjectExport[] | undefined
+  onStopExport?: ((job: ProjectExport) => Promise<unknown>) | undefined
+  /** Opens an export's project. */
+  onOpenProject?: ((key: string) => void) | undefined
+  /** Other running jobs, each with its words, bar and Stop already made (machine and Sandbox jobs, in their own words). */
+  more?: readonly NavJob[] | undefined
   refreshing: boolean
   /** None on Home, whose head card has Refresh. */
   onRefresh?: (() => void) | undefined
@@ -144,7 +160,7 @@ function HomeIcon({ size = 15 }: { size?: number }): ReactNode {
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
 
-export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
+export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSession, jobs, inits = [], onStopJob, onStopInit, exports = [], onStopExport, onOpenProject, more = [], refreshing, onRefresh, add, onOpen, home = false }: NavBarProps): ReactNode {
   const [jumping, setJumping] = useState<false | 'desktop' | 'address'>(false)
   const barRef = useRef<HTMLElement>(null)
   const crumbListRef = useRef<HTMLOListElement | null>(null)
@@ -238,6 +254,22 @@ export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSessio
     return () => window.removeEventListener('keydown', onKey)
   }, [])
   const running = jobs.filter((j) => !j.ended && j.kind !== 'compact')
+  const navJobs: NavJob[] = [
+    ...running.map((j): NavJob => ({
+      key: j.id, label: `${j.store} · ${doingWords(j, t)}`, pct: jobPercent(j), waiting: waitWords(j.waiting, t), open: () => onOpen(`store:${j.store}`),
+      stop: onStopJob && j.kind !== 'upgrade' ? { label: t('jobStopOf', { what: `${j.store} · ${doingWords(j, t)}` }), blocked: stopBlocked(j, t), stopping: !!j.stopping, run: () => onStopJob(j) } : undefined,
+    })),
+    ...inits.filter((j) => !j.ended).map((j): NavJob => ({
+      key: j.id, label: t('initAddingTo', { name: initProject(j), store: j.store }), pct: initPercent(j), waiting: waitWords(j.waiting, t), open: () => onOpen(`store:${j.store}`),
+      stop: onStopInit ? { label: t('initStopTitle', { name: initProject(j) }), blocked: INIT_NO_STOP.includes(j.step) ? t('initStopRecording') : null, stopping: !!j.stopping, run: () => onStopInit(j) } : undefined,
+    })),
+    ...exports.filter(exportRunning).map((j): NavJob => ({
+      key: j.id, label: t('navExporting', { project: j.project }), pct: j.phase === 'export' ? exportPercent(j) : null, waiting: waitWords(j.waiting, t),
+      open: () => (onOpenProject ? onOpenProject(j.project) : onOpen(`project:${j.project}` as TabId)),
+      stop: onStopExport ? { label: t('navExportStop', { project: j.project }), blocked: exportStoppable(j) || j.phase === 'stopping' ? null : t('navExportLate'), stopping: j.phase === 'stopping', run: () => onStopExport(j) } : undefined,
+    })),
+    ...more,
+  ]
   return (
     <header ref={barRef} className={css.bar} aria-label={t('navLabel')}>
       <span className={css.history} data-idle={!history.canBack && !history.canForward ? '' : undefined}>
@@ -269,7 +301,7 @@ export function NavBar({ searchRef, t, history, crumbs, jump, sessions, onSessio
         onClick={() => { jumpFocusedRef.current = null; setJumping('address') }} />
       <div ref={searchRef} className={css.pageSearch} role="search" data-nav-page-search />
       <span className={css.tools}>
-        {running.length > 0 ? <Jobs jobs={running} t={t} onOpen={onOpen} /> : null}
+        {navJobs.length > 0 ? <Jobs jobs={navJobs} t={t} /> : null}
         <button ref={jumpRef} type="button" className={css.jumpField}
           onFocus={() => { jumpFocusedRef.current = 'desktop' }}
           onBlur={(e) => { if (e.relatedTarget && e.relatedTarget !== addrRef.current) jumpFocusedRef.current = null }}
@@ -332,32 +364,60 @@ function CrumbView({ crumb: c, current, t, onOpen }: { crumb: Crumb, current: bo
   )
 }
 
-/** The running transfers: one opens its Store; several open a list. */
-function Jobs({ jobs, t, onOpen }: { jobs: readonly StorageJob[], t: StorageT, onOpen: (id: TabId) => void }): ReactNode {
+/** One running job in the nav: a Store's job or an Add project, with what opens it and its Stop. */
+export interface NavJob {
+  key: string
+  label: string
+  /** Whole percent, or null while it can't be told (an import that counts no bytes). */
+  pct: number | null
+  /** Set while its call waits its turn: why, in words (shown as "Waiting"). */
+  waiting?: string | null | undefined
+  open: () => void
+  stop?: { label: string, blocked: string | null, stopping: boolean, run: () => Promise<unknown> } | undefined
+}
+
+/** The running jobs: one opens its page and has its Stop beside it; several open a list with a Stop under each. */
+function Jobs({ jobs, t }: { jobs: readonly NavJob[], t: StorageT }): ReactNode {
   const [open, setOpen] = useState(false)
   const first = jobs[0]!
-  const pct = (j: StorageJob) => jobPercent(j)
-  const label = jobs.length === 1 ? `${first.store} · ${doingWords(first, t)}` : t('jobsMore', { n: jobs.length })
+  const label = jobs.length === 1 ? first.label : t('jobsMore', { n: jobs.length })
+  // the chip's share and bar follow a job that is under way; "Waiting" only when all of them wait
+  const lead = jobs.find((j) => !j.waiting) ?? first
+  const share = (j: NavJob) => (j.waiting ? ` · ${j.waiting}` : j.pct === null ? '' : ` ${j.pct}%`)
   const button = (
-    <button type="button" className={css.jobs} title={jobs.map((j) => `${j.store} · ${doingWords(j, t)} ${pct(j)}%`).join('\n')}
+    <button type="button" className={css.jobs} title={jobs.map((j) => `${j.label}${share(j)}`).join('\n')}
       aria-haspopup={jobs.length > 1 ? 'menu' : undefined} aria-expanded={jobs.length > 1 ? open : undefined}
-      onClick={() => (jobs.length === 1 ? onOpen(`store:${first.store}`) : setOpen((v) => !v))}>
+      onClick={() => (jobs.length === 1 ? first.open() : setOpen((v) => !v))}>
       <span className={css.jobsLabel}>{label}</span>
-      <span className={css.jobsShare}>{`${pct(first)}%`}</span>
-      <span className={css.jobsTrack} aria-hidden="true"><span className={css.jobsFill} style={{ ['--lfs-fill' as string]: pct(first) / 100 }} /></span>
+      {lead.waiting ? <span className={css.jobsShare}>{t('jobWaiting')}</span> : lead.pct !== null ? <span className={css.jobsShare}>{`${lead.pct}%`}</span> : null}
+      <ProgressBar className={css.jobsTrack} percent={lead.pct} sweep={lead.pct === null && !lead.waiting} />
     </button>
   )
-  if (jobs.length === 1) return button
+  if (jobs.length === 1) {
+    return (
+      <span className={css.jobsPair}>
+        {button}
+        {first.stop ? <StopIcon label={first.stop.label} blocked={first.stop.blocked} stopping={first.stop.stopping} stoppingLabel={t('upgradeStopping')} onStop={first.stop.run} /> : null}
+      </span>
+    )
+  }
   return (
     <Menu open={open} onClose={() => setOpen(false)} portal autoFocus align="end" anchor={button} listClassName={css.moreList}>
-      {jobs.map((j) => (
-        <MenuItemButton key={j.id} onSelect={() => { setOpen(false); onOpen(`store:${j.store}`) }}>
+      {jobs.flatMap((j, i) => [
+        <MenuItemButton key={j.key} separatorBefore={i > 0} onSelect={() => { setOpen(false); j.open() }}>
           <span className={css.sibling}>
-            <span className={css.siblingName}>{j.store}</span>
-            <span className={css.siblingMeta}>{`${doingWords(j, t)} · ${pct(j)}%`}</span>
+            <span className={css.siblingName}>{j.label}</span>
+            <span className={css.siblingMeta} title={j.waiting ?? undefined}>{j.waiting ? t('jobWaiting') : j.pct === null ? '…' : `${j.pct}%`}</span>
           </span>
-        </MenuItemButton>
-      ))}
+        </MenuItemButton>,
+        j.stop ? (
+          <MenuItemButton key={`${j.key}:stop`} icon={<IconStopFillRegular size={12} />} disabled={j.stop.stopping || j.stop.blocked !== null}
+            disabledReason={j.stop.stopping ? t('upgradeStopping') : j.stop.blocked ?? undefined}
+            onSelect={() => { setOpen(false); void j.stop!.run().catch(() => {}) }}>
+            {t('jobStop')}
+          </MenuItemButton>
+        ) : null,
+      ])}
     </Menu>
   )
 }
@@ -437,7 +497,7 @@ function addressModes(n: number): AddressMode[] {
 
 /** Option C phone address field: collapses ancestors before ever ellipsizing the current page; opens Jump to with Where you are first. */
 function AddressField({ buttonRef, crumbs, t, onClick, onFocus, onBlur }: {
-  buttonRef?: RefObject<HTMLButtonElement>
+  buttonRef?: RefObject<HTMLButtonElement | null>
   crumbs: readonly Crumb[]
   t: StorageT
   onClick: () => void

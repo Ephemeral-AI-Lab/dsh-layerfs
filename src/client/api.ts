@@ -617,7 +617,7 @@ export function createApi(remote: () => any, nav: Navigator, workspace: () => an
     return items.find((item: any) => item.sessionIds?.includes?.(current))?.workspaceId
   }
 
-  // New session from a project (project page, Sessions tab, Peek): an ordinary
+  // New session from a project (project page, Sessions tab): an ordinary
   // DSH session with a draft naming the project. The person's current
   // workspace, else the Scratch workspace (the host's `sessions.prepareScratch`,
   // which makes it once); if neither answers, DSH picks its own (current, then recent).

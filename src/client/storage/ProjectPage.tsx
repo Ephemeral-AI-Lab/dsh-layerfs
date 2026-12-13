@@ -23,6 +23,7 @@ import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
 import type { ProjectStorageView, StoreRow } from './types.ts'
 import { brokenWords, storeTip } from './model.ts'
+import { sizeText } from './store-page.ts'
 import { StoreFixAction } from './StoreCard.tsx'
 import { StoreGlyph } from './parts.tsx'
 import css from './Storage.module.css'
@@ -128,7 +129,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     return () => clearTimeout(timer)
   }, [counting, storage.data, storage.reload])
   const totals = storage.data?.totals ?? null
-  const main = storage.data?.main ?? null
+  const size = storage.data?.size ?? null
   const commits = totals ? totals.commits ?? totals.saves : null
   const remove = () => onDialog({
     kind: 'confirm', title: t('removeProjectTitle', { name }), body: t('removeProjectBody'), action: t('deleteAction'), name,
@@ -145,8 +146,8 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
           <>
             <span className={css.projectMeta} data-project-meta>
               <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{store ? <StoreGlyph kind={store.kind} size={14} /> : null}{storeName}</button>
-              {/* the project's Size and Commits as Home and the Store page show them: main's files, every Commit */}
-              {main?.logical != null ? <><span aria-hidden="true">·</span><span title={t('ovSizeFilesTitle')}>{`${bytes(main.logical)}${main.complete ? '' : '+'}`}</span></> : null}
+              {/* the project's Size and Commits as Home and the Store page show them: its stored bytes, every Commit */}
+              {size ? <><span aria-hidden="true">·</span><span title={t(size.estimate ? 'ovSizeTitle' : 'ovSizeTitleAlone')}>{sizeText(size, bytes)}</span></> : null}
               {commits != null ? <><span aria-hidden="true">·</span><span>{commits === 0 ? t('ptNoCommits') : commits === 1 ? t('ptCommitsOne') : t('ptCommitsN', { n: commits.toLocaleString() })}</span></> : null}
             </span>
             <NewSessionButton api={api} t={t} project={project} store={store} />

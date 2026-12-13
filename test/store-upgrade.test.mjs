@@ -43,7 +43,7 @@ function fixture({ engine = 'sqlite', discovery = UPGRADE_TABLE, upgrade, kill }
       get: async (store, opts) => { ctl.calls.push(['store.get', store, opts ?? null]); return ctl.get ?? { store, engine, state: 'ready' } },
       list: async (opts) => { ctl.calls.push(['store.list', opts]); return { items: ctl.items ?? [] } },
       upgrade: upgrade ?? ((store, opts) => {
-        ctl.calls.push(['store.upgrade', store, { ...opts, on_progress: !!opts.on_progress, on_spawn: !!opts.on_spawn }])
+        ctl.calls.push(['store.upgrade', store, { ...opts, on_progress: !!opts.on_progress, on_spawn: !!opts.on_spawn, on_wait: !!opts.on_wait, wait_signal: !!opts.wait_signal }])
         return new Promise((resolve, reject) => Object.assign(ctl, { opts, resolve, reject, spawn: (pid = 4242) => opts.on_spawn(pid), progress: (phase) => opts.on_progress({ phase, done: null, total: null }) }))
       }),
     },
@@ -76,7 +76,7 @@ test('host: store.upgrade runs as a job with the family\'s steps, --progress, an
   assert.equal(job.kind, 'upgrade')
   assert.deepEqual(job.steps, ['check', 'convert'])
   await until(() => ctl.resolve)
-  assert.deepEqual(ctl.calls.find((c) => c[0] === 'store.upgrade'), ['store.upgrade', 'old', { on_progress: true, on_spawn: true, detail: true }])
+  assert.deepEqual(ctl.calls.find((c) => c[0] === 'store.upgrade'), ['store.upgrade', 'old', { on_progress: true, on_spawn: true, on_wait: true, wait_signal: true, detail: true }])
   ctl.spawn(); ctl.progress('check'); ctl.progress('convert')
   assert.deepEqual(svc.job(job.id).phases.map((p) => p.phase), ['check', 'convert'])
   ctl.resolve({ outcome: 'upgraded', format_before: 3, format_after: 4 })

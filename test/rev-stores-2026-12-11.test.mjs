@@ -26,7 +26,7 @@ await build({
 const M = await import(pathToFileURL(join(out, 'm.mjs')).href)
 test.after(() => rmSync(out, { recursive: true, force: true }))
 
-test('a draft session neither dates a project nor moves it up: the row, its first paint and its Peek agree', () => {
+test('a draft session neither dates a project nor moves it up: the row and its first paint agree', () => {
   const sessions = [
     { sessionId: 'old', state: 'bound', updatedAt: 1_000 },
     // opened from New session or Import and open, nothing sent: not counted (tutorial issue 21)
@@ -36,10 +36,8 @@ test('a draft session neither dates a project nor moves it up: the row, its firs
   assert.equal(M.lastSessionOf([{ sessionId: 'draft', state: 'pending', updatedAt: 9_000 }]), null, 'a project with only a draft has no last session')
   assert.equal(M.lastSessionOf(null), null)
   assert.equal(M.lastSessionOf([]), null)
-  // the Peek's list and count, and the first paint's count, use the same filter as the row
+  // the first paint's count uses the same filter as the row
   const table = src('src/client/storage/ProjectTable.tsx')
-  // (running first since 2026-12-11: the Sessions tab and the Peek share the order, project-sessions.ts)
-  assert.match(table, /const sessions = useMemo\(\(\) => sessionsRunningFirst\(countedSessions\(read\.sessions\), isRunning\), \[read\.sessions, isRunning\]\)/)
   assert.doesNotMatch(table, /const local = r\.sessions\n/, 'EarlyCard counts drafts no more')
 })
 
@@ -59,9 +57,8 @@ test('a phone keeps a Store\'s project names and machine names readable (one let
   assert.ok(phone.length > 0, 'the Store projects table has a phone layout')
   assert.match(phone, /\.spRow, \.spTable\[data-open='none'\] \.spRow \{ grid-template-columns: minmax\(0, 1fr\) auto 28px;/)
   assert.match(phone, /\.spRow > \.spOpen, \.spRow > \.spLast \{ grid-column: 1 \/ -1;/)
-  // the machine row wraps its "can't detach" reason under the machine instead of squeezing the name
-  assert.match(css, /@media \(max-width: 640px\) \{\n  \.smMachine \{ flex-wrap: wrap;[^}]*\}\n  \.smMachine > \.stRowMain \{ flex: 1 1 160px; \}\n  \.smBlocked \{ flex-basis: 100%;/)
-  assert.match(src('src/client/storage/StoreMachines.tsx'), /className=\{`\$\{css\.ssSub\} \$\{css\.smBlocked\}`\} data-detach-blocked/)
+  // a machine line keeps its name whole: the "can't detach" reason is Detach's own tip in its ⋯ (one-page Store, 2026-12-12)
+  assert.match(src('src/client/storage/StoreOverview.tsx'), /disabledReason=\{busy \?\? undefined\}[^\n]*data-store-detach=\{name\}/)
   const rows = src('src/client/storage/StoreSummary.tsx')
   assert.match(rows, /<span role="cell" className=\{css\.spOpen\}>/)
   assert.match(rows, /<span role="cell" className=\{`\$\{css\.ssSub\} \$\{css\.spLast\}`\}>\{last\}<\/span>/)

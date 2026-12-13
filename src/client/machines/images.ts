@@ -5,7 +5,8 @@
  * a background create's phase in words (docs/specs/sandbox-images.md §5).
  */
 import type { MachinesKey } from './locale.ts'
-import { bytes, projectRef, sandboxCreating, sandboxProjects, type Creation, type DockerImage, type ImageLoad, type ImageReason, type MachineSandbox, type ReadyImage, type SandboxImagesView, type Words } from './model.ts'
+import { bytes, creationKept, projectRef, sandboxCreating, sandboxProjects, type Creation, type DockerImage, type ImageReason, type MachineSandbox, type ReadyImage, type SandboxImagesView, type Words } from './model.ts'
+import type { MachineJob } from './machine-jobs.ts'
 import { buildWord, otherBuildSides } from '../../shared/worker-build.ts'
 
 const words = (key: MachinesKey, values?: Record<string, string>): Words => (values ? { key, values } : { key })
@@ -162,20 +163,20 @@ export const creationStore = (c: Pick<Creation, 'input'>): string => (c.input.pr
 
 /**
  * The background creates of Sandboxes on a machine, newest first: running,
- * and failed ones until dismissed. LayerFS records a Sandbox (state
+ * and failed or stopped ones until dismissed. LayerFS records a Sandbox (state
  * `creating`) as soon as its create begins, before the image is copied, so
  * a create's row stays until the machines read shows its Sandbox past
  * `creating`; its row then stands for it.
  */
 export function creatingOn(all: Readonly<Record<string, Creation>>, machine: string, sandboxes: readonly MachineSandbox[]): Creation[] {
   return Object.values(all)
-    .filter((c) => c.input.machine === machine && (c.phase === 'failed' || !sandboxes.some((b) => b.name === c.input.name && !sandboxCreating(b))))
+    .filter((c) => c.input.machine === machine && (creationKept(c) || !sandboxes.some((b) => b.name === c.input.name && !sandboxCreating(b))))
     .sort((a, b) => b.startedAt - a.startedAt)
 }
 
 /** The Sandbox rows to draw beside `creating`: without the `creating` records a running create's row stands for (its phase, copy progress). */
 export function besideCreating<T extends Pick<MachineSandbox, 'name' | 'state' | 'op'>>(rows: readonly T[], creating: readonly Pick<Creation, 'phase' | 'input'>[]): T[] {
-  const covered = new Set(creating.filter((c) => c.phase !== 'failed').map((c) => c.input.name))
+  const covered = new Set(creating.filter((c) => !creationKept(c)).map((c) => c.input.name))
   return rows.filter((b) => !(sandboxCreating(b) && covered.has(b.name)))
 }
 
@@ -338,12 +339,13 @@ export function diskSegments(ready: readonly Pick<ReadyImage, 'id' | 'size'>[], 
   return { images, imagesBytes, rest: Math.max(0, total - free - imagesBytes), free: Math.max(0, free), total }
 }
 
-/** A copy's row text: waiting, the copy's bytes, unpacking, or why it failed. */
-export function loadWords(load: Pick<ImageLoad, 'phase' | 'done' | 'total' | 'error' | 'machine'>): Words {
-  switch (load.phase) {
+/** A copy's row text (a `load-image` machine job): waiting, the copy's bytes, unpacking, stopped, or why it failed. */
+export function loadWords(load: Pick<MachineJob, 'step' | 'progress' | 'error' | 'name'>): Words {
+  switch (load.step) {
     case 'queued': return words('imgCopyQueued')
-    case 'failed': return failureWords(load.error, load.machine) ?? words('imgCopyFailed', { reason: load.error?.message ?? load.error?.code ?? '' })
+    case 'failed': case 'unknown': return failureWords(load.error, load.name) ?? words('imgCopyFailed', { reason: load.error?.message ?? load.error?.code ?? '' })
+    case 'stopped': return words('imgCopyStopped')
     case 'done': return words('imgCopyDone')
-    default: return phaseWords({ phase: load.phase, done: load.done, total: load.total })
+    default: return phaseWords({ phase: load.step as Creation['phase'], done: load.progress?.done ?? undefined, total: load.progress?.total ?? undefined })
   }
 }

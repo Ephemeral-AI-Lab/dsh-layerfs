@@ -453,7 +453,8 @@ test('host createSandbox (records layout 4): an environment with no project, the
   const lfs = {
     project: { get: async (key) => ({ project: key, store: 's1', machine: 'native', engine: 'sqlite' }) },
     store: { get: async (name) => ({ store: name, engine: 'sqlite', machine: 'native', state: 'ready' }) },
-    sandbox: { create: async (...args) => { seen.push(['create', ...args]); return { ok: true } } },
+    // a background create's job hooks (functions, its wait signal) go with the call: only the CLI's own options are compared
+    sandbox: { create: async (name, o) => { seen.push(['create', name, Object.fromEntries(Object.entries(o).filter(([, v]) => typeof v !== 'function' && !(v instanceof AbortSignal)))]); return { ok: true } } },
     workspace: { mount: async (...args) => { seen.push(['mount', ...args]); return { workspace: `${args[2].sandbox}:draft`, path: '/w' } } },
   }
   const rootDir = mkdtempSync(join(tmpdir(), 'dsh-new-sandbox-host4-'))
@@ -531,7 +532,7 @@ test('host mount (host mode, LayerFS b09f95fb51): the `host` environment mounts 
     seen.length = 0
     assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { project: 's1/p', branch: 'x', path: 'rel/dir' } })).status, 400, 'an absolute path')
     assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandboxes/host/workspaces', body: { branch: 'x' } })).status, 400, 'names its project')
-    assert.equal((await R.handle(groups, { method: 'DELETE', path: '/api/sandboxes/host' })).status, 400, 'the host environment is never removed')
+    assert.equal((await R.handle(groups, { method: 'POST', path: '/api/sandbox-removes', body: { name: 'host' } })).status, 400, 'the host environment is never removed')
     assert.deepEqual(seen, [])
   } finally {
     rmSync(rootDir, { recursive: true, force: true })

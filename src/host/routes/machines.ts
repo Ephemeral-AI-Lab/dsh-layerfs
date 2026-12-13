@@ -37,7 +37,8 @@ import { InspectReads, filesQuery, logQuery, refusalOf, type FilesView, type Log
 import { MetricsSampler, STOPPED, type Clock } from './metrics.ts'
 import { liveOf, spaceAnswer, type MachineSpace, type MachineSpaceView, type MachineStatsView } from './observed.ts'
 import { Answer, cliFeatures, featuresOf, fixOf, pages, refuse, type CliFeatures, type RouteHost } from './util.ts'
-import { ImageLoads, type LoadReport } from './image-loads.ts'
+import { MACHINE_JOB_KINDS, MachineJobs, jobError, type MachineJobHooks, type MachineJobKind } from './machine-jobs.ts'
+import { HostCalls, callIdOf, unstarted } from './host-calls.ts'
 import { createPhase, legacySandbox, workspaceProjects } from './projects.ts'
 import { attachedOf, companionsOf, HOST_MACHINE, isHostName, machineOf, opOf, unreadableRecord, probedRecord } from '../layerfs/machine-records.ts'
 import { HOST_ENVIRONMENT } from '../layerfs/sandbox-records.ts'
@@ -135,8 +136,11 @@ export interface DockerImage {
   reason?: ImageReason
 }
 
-/** `POST /api/machines/:id/prune-images`: what went, the bytes freed, and the images LayerFS kept (InUse, …). */
-export interface PruneAnswer { removed: string[], freed: number, refused: { id: string, code: string, message: string }[] }
+/**
+ * `POST /api/machines/:id/prune-images`: what went, the bytes freed, and the images LayerFS kept (InUse, …);
+ * after a Stop (host-calls.ts) `stopped` and the images not tried.
+ */
+export interface PruneAnswer { removed: string[], freed: number, refused: { id: string, code: string, message: string }[], stopped?: true, untried?: string[] }
 
 /** The Linux architecture a machine on this host runs (Lima, Apple containers and Docker Desktop run the host's). */
 export const linuxArchitecture = (arch: string = process.arch): string => (arch === 'x64' ? 'amd64' : arch)
@@ -953,7 +957,11 @@ export class Machines {
    * (§4.1): `machine prune` once per id, or once with `--unused`, in the long
    * form (`removed`, `freed_bytes`). An image LayerFS keeps (InUse, gone) is
    * listed in `refused`, not an error of the request. 501 while the pinned
-   * CLI has no machine.prune.
+   * CLI has no machine.prune. With a `call` id the page can Stop it
+   * (host-calls.ts, §3B): per image between images (no further call starts,
+   * the running one finishes; the answer says `stopped` and lists the images
+   * `untried`), progress images done of images chosen; `--unused` only while
+   * it waits its turn.
    */
   async pruneImages(name: string, body: any): Promise<PruneAnswer> {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine')
@@ -963,6 +971,7 @@ export class Machines {
     const unused = body?.unused === true
     const ids = [...new Set(refsOf(body?.images))]
     if (!unused && !ids.length) throw refuse(400, 'InvalidInput', 'Name the images to remove, or ask for the unused ones.')
+    const call = callIdOf(body)
     const answer: PruneAnswer = { removed: [], freed: 0, refused: [] }
     const take = (r: any) => {
       for (const id of refsOf(r?.removed)) if (!answer.removed.includes(id)) answer.removed.push(id)
@@ -970,54 +979,125 @@ export class Machines {
       // `--unused` keeps an image a Sandbox uses or a copy holds: `skipped` items `{ image, message }`
       for (const k of Array.isArray(r?.skipped) ? r.skipped : []) if (text(k?.image)) answer.refused.push({ id: k.image, code: 'Skipped', message: text(k.message) ?? 'kept' })
     }
-    if (unused) take(await this.lfs.machine.prune(name, { unused: true, detail: true }))
-    for (const id of ids) {
-      try { take(await this.lfs.machine.prune(name, id, { detail: true })) } catch (error: any) {
-        if (!PRUNE_PER_IMAGE.has(error?.code)) throw error
-        answer.refused.push({ id, code: error.code, message: error?.message ?? String(error), ...fixOf(error) })
+    const stopped = (i: number): PruneAnswer => ({ ...answer, stopped: true, untried: ids.slice(i) })
+    return this.calls.run(call, 'machine-prune', name, ids.length ? 'between' : 'queued', async (run) => {
+      if (unused) {
+        try { take(await run.call((hooks) => this.lfs.machine.prune(name, { unused: true, detail: true, ...hooks }))) } catch (error: any) { if (run.stopped && unstarted(error)) return stopped(0); throw error }
       }
-    }
-    return answer
+      for (const [i, id] of ids.entries()) {
+        if (run.stopped) return stopped(i)
+        run.step(i, ids.length)
+        try { take(await run.call((hooks) => this.lfs.machine.prune(name, id, { detail: true, ...hooks }))) } catch (error: any) {
+          if (run.stopped && unstarted(error)) return stopped(i)
+          if (!PRUNE_PER_IMAGE.has(error?.code)) throw error
+          answer.refused.push({ id, code: error.code, message: error?.message ?? String(error), ...fixOf(error) })
+        }
+      }
+      if (ids.length) run.step(ids.length, ids.length)
+      return answer
+    })
   }
 
-  /** Image copies running in the background (`image-load` events); a copy that ends drops the machine's kept images answer. */
-  readonly loads = new ImageLoads((type, data) => this.host.emit(type, data), (machine) => { this.keptImages.delete(machine) })
+  /**
+   * Machine create, start, stop and remove, and image copies, run as host jobs
+   * (machine-jobs.ts, `machine-job` events). A job that ends reads the machines
+   * view anew; a copy that ends drops the machine's kept images answer.
+   */
+  readonly jobs = new MachineJobs((type, data) => this.host.emit(type, data), undefined, (job) => {
+    if (job.kind === 'load-image') this.keptImages.delete(job.name)
+    this.changed()
+  })
+
+  /** Synchronous calls a page can stop while they wait (host-calls.ts, `host-call` events): prune-images and update here, Storage's connects, attaches and detaches (createGroups shares this table). */
+  calls = new HostCalls((type, data) => this.host.emit(type, data))
 
   /**
-   * `POST /api/machines/:id/load-image { image }`: copies one image of this
-   * computer's Docker (its Id or a ref) to the machine with `machine
-   * load-image`, without creating a Sandbox, in the background: `202 { load }`
-   * at once, then `image-load` events (its `{ phase, done, total }` progress:
-   * inspect, export, send, unpack). A copy of the same image already running
-   * is answered instead of a second one. 501 while the pinned CLI has no
-   * machine.load_image. Never starts the machine (a stopped one is refused by LayerFS).
+   * `POST /api/machine-jobs { kind, name, input }` (docs/specs/progress-and-stop.md §3A):
+   * checks what can be checked before anything runs (a create's platform and
+   * options, a forced stop's support, a copy's image), then admits the job and
+   * answers `202 { job }`. A copy of an image already being copied to the
+   * machine answers that copy instead of a second one.
    */
-  async loadImage(name: string, body: any): Promise<Answer> {
-    if (!name) throw refuse(null, 'InvalidInput', 'name the machine')
-    const image = text(body?.image)
-    if (!image || image.includes('\0')) throw refuse(400, 'InvalidInput', 'name the Docker image to copy (its Id or a ref)')
-    const features = await cliFeatures(this.host)
-    if (!features.imageLoad) {
-      throw Object.assign(refuse(501, 'Unsupported', 'The pinned LayerFS CLI cannot copy an image to a machine (it has no machine.load_image).'), { detail: { need: 'image-load' } })
+  async admitJob(body: any): Promise<Answer> {
+    const kind = body?.kind as MachineJobKind
+    const name = text(body?.name)
+    const input: Record<string, unknown> = body?.input && typeof body.input === 'object' && !Array.isArray(body.input) ? body.input : {}
+    if (!MACHINE_JOB_KINDS.includes(kind)) throw refuse(400, 'InvalidInput', `kind is one of ${MACHINE_JOB_KINDS.join(', ')}`)
+    if (!name) throw refuse(400, 'InvalidInput', 'name the machine')
+    let run: (hooks: MachineJobHooks) => Promise<unknown>
+    if (kind === 'create') {
+      const plan = await this.createPlan({ ...input, name })
+      run = (hooks) => this.create(plan, hooks)
+    } else if (kind === 'start') run = input.restart === true ? (hooks) => this.restart(name, hooks) : (hooks) => this.start(name, hooks)
+    else if (kind === 'stop') {
+      const force = input.force === true
+      if (force && !(await cliFeatures(this.host)).forceStop) throw refuse(501, 'Unsupported', 'The pinned LayerFS CLI has no forced stop (machine.stop takes no force option). Stop the machine normally, or pin a CLI that has it.')
+      run = (hooks) => this.stop(name, { force }, hooks)
+    } else if (kind === 'remove') {
+      const held = heldOf(input)
+      if (held.sandboxes.length || held.stores.length) await this.checkHeld(name, held)
+      run = (hooks) => this.removeWithHeld(name, held, hooks)
     }
-    const running = this.loads.running(name, image)
-    if (running) return new Answer(202, { load: running })
-    // load-image phases: inspect, lock (a plain `{ phase: "lock" }` each second while another copy holds the image), export, send, unpack
-    const run = (report: LoadReport) => this.lfs.machine.load_image(name, image, { detail: true, on_progress: (p: unknown) => { const u = createPhase(p); if (u && u.phase !== 'start' && u.phase !== 'mount') report(u as Parameters<LoadReport>[0]) } })
-    return new Answer(202, { load: this.loads.admit(name, image, run) })
+    else {
+      const image = text(input.image)
+      if (!image || image.includes('\0')) throw refuse(400, 'InvalidInput', 'name the Docker image to copy (its Id or a ref)')
+      if (!(await cliFeatures(this.host)).imageLoad) {
+        throw Object.assign(refuse(501, 'Unsupported', 'The pinned LayerFS CLI cannot copy an image to a machine (it has no machine.load_image).'), { detail: { need: 'image-load' } })
+      }
+      const running = this.jobs.running(name, 'load-image', image)
+      if (running) return new Answer(202, { job: running })
+      run = (hooks) => this.loadImage(name, image, hooks)
+    }
+    return new Answer(202, { job: this.jobs.admit(kind, name, input, run, { signalStop: await this.signalStop(kind, input.restart === true) }) })
+  }
+
+  /** Whether the pinned CLI stops a running job of `kind` on its first SIGTERM (every call the job makes declares it). */
+  private async signalStop(kind: MachineJobKind, restart = false): Promise<boolean> {
+    const declared = (await cliFeatures(this.host)).signalStop
+    const calls = kind === 'load-image' ? ['machine.load_image'] : restart ? ['machine.stop', 'machine.start'] : [`machine.${kind}`]
+    return calls.every((c) => declared.includes(c))
+  }
+
+  /**
+   * `machine load-image <m> <image> --progress`: copies one image of this
+   * computer's Docker (its Id or a ref) to the machine without creating a
+   * Sandbox (phases inspect, lock, export, send with bytes, unpack); answers
+   * whether LayerFS already had it and how many paths it left out. Never starts
+   * the machine (a stopped one is refused by LayerFS).
+   */
+  private async loadImage(name: string, image: string, hooks: MachineJobHooks): Promise<{ reused: boolean, dropped: number }> {
+    // lock: a plain `{ phase: "lock" }` each second while another copy holds the image
+    const on_progress = (p: unknown) => { const u = createPhase(p); if (u && u.phase !== 'start' && u.phase !== 'mount') hooks.on_progress(u) }
+    const answer: any = await this.lfs.machine.load_image(name, image, { detail: true, ...cliHooks(hooks), on_progress })
+    const dropped = typeof answer?.dropped_count === 'number' ? answer.dropped_count : Array.isArray(answer?.dropped) ? answer.dropped.length : 0
+    return { reused: answer?.reused === true, dropped }
   }
 
   /**
    * `machine start <m> --progress`: a stopped machine and its worker, waited
    * for (phases bundle, image, boot, worker); a running one answers
    * `{ unchanged: true }` at once. A lost reply leaves it `broken`,
-   * `unresolved`, which the next view's live read settles.
+   * `unresolved`, which the next view's live read settles. A job passes its
+   * hooks (progress, the spawn, the wait and its stop).
    */
-  async start(name: string) {
+  async start(name: string, hooks: Partial<MachineJobHooks> = {}) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to start')
-    const report = this.progress(name, 'start')
+    const report = hooks.on_progress ?? (() => {})
     await this.engineFirst(name, report)
-    try { return await this.lfs.machine.start(name, { on_progress: report, detail: true }) } finally { this.platformsChanged(); this.metrics.relist(); this.forgetProbe(name) }
+    try { return await this.lfs.machine.start(name, { ...cliHooks(hooks), on_progress: report, detail: true }) } finally { this.platformsChanged(); this.metrics.relist(); this.forgetProbe(name) }
+  }
+
+  /**
+   * A placement's start as a machine job, waited for: every view shows it with
+   * its Stop, as a start from the Machines page. A start of the machine already
+   * running is waited for instead. Its refusal, or `Stopped`, is thrown.
+   */
+  private async startJob(name: string): Promise<unknown> {
+    const running = this.jobs.running(name)
+    const job = running?.kind === 'start' ? running : this.jobs.admit('start', name, {}, (hooks) => this.start(name, hooks), { signalStop: await this.signalStop('start') })
+    const ended = await this.jobs.done(job.id)
+    if (ended.outcome !== 'succeeded') throw jobError(ended)
+    return ended.result
   }
 
   /**
@@ -1061,7 +1141,7 @@ export class Machines {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to start')
     const m: any = await this.lfs.machine.get(name, { detail: true })
     const state = text(m?.state) ?? 'ready'
-    if (state === 'stopped' && !m?.op) return this.start(name)
+    if (state === 'stopped' && !m?.op) return this.startJob(name)
     if (state === 'ready' && !m?.op) return { unchanged: true }
     if (!m?.op && recordOfOtherBuild(m)) throw await outdatedRefusal(this.lfs, name, m, sealedHash(this.host.bundle?.() ?? null))
     const reason = text(m?.reason) ?? text(m?.message)
@@ -1083,12 +1163,14 @@ export class Machines {
    * no runnable fix (LayerFS review F5): the person's Start with this build
    * ({@link start}) replaces it and closes the Sandboxes on it.
    */
-  async restart(name: string) {
+  async restart(name: string, hooks: Partial<MachineJobHooks> = {}) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to restart')
     const m = machineOf(await this.lfs.machine.get(name, { detail: true }))
     if (m.sandboxes.length) throw refuse(409, 'InUse', `${m.sandboxes.length} Sandbox${m.sandboxes.length === 1 ? ' is' : 'es are'} on ${name} and its stop closes them, so this fix does not run; stop or start it on the Machines page`)
-    await this.stop(name)
-    return this.start(name)
+    await this.stop(name, {}, hooks)
+    // between the two calls a Stop keeps the start from starting (the machine stays stopped)
+    hooks.idle?.()
+    return this.start(name, hooks)
   }
 
   /** The Docker Engine launch in flight, shared by concurrent starts. */
@@ -1126,20 +1208,11 @@ export class Machines {
     } catch { return null }
   }
 
-  /** Phases (`{ phase, done, total }`) as `machine-progress` events (the Machines page shows them live). */
-  private progress(name: string, kind: 'start' | 'create' | 'stop' | 'remove') {
-    const started = Date.now()
-    return (progress: any) => this.host.emit('machine-progress', {
-      type: 'machine-progress', name, kind,
-      progress: { ...(progress && typeof progress === 'object' ? progress : { stage: String(progress) }), elapsed_ms: Date.now() - started },
-    })
-  }
-
-  /** Normal stop preserves InUse refusals; explicit force ends running work. */
-  async stop(name: string, { force = false } = {}) {
+  /** Normal stop preserves InUse refusals; explicit force ends running work (phases check, stop). */
+  async stop(name: string, { force = false } = {}, hooks: Partial<MachineJobHooks> = {}) {
     if (!name) throw refuse(null, 'InvalidInput', 'name the machine to stop')
     if (force && !(await cliFeatures(this.host)).forceStop) throw refuse(501, 'Unsupported', 'The pinned LayerFS CLI has no forced stop (machine.stop takes no force option). Stop the machine normally, or pin a CLI that has it.')
-    const result = await this.lfs.machine.stop(name, { ...(force ? { force: true } : {}), on_progress: this.progress(name, 'stop'), detail: true }).finally(() => { this.platformsChanged(); this.forgetProbe(name) })
+    const result = await this.lfs.machine.stop(name, { ...(force ? { force: true } : {}), ...cliHooks(hooks), on_progress: hooks.on_progress ?? (() => {}), detail: true }).finally(() => { this.platformsChanged(); this.forgetProbe(name) })
     this.metrics.relist()
     await this.host.machinesStopped?.([name])
     return result
@@ -1151,8 +1224,8 @@ export class Machines {
     return row ? row.options.map((o) => o.option) : null
   }
 
-  /** A VM: { name, platform, cpus?, memory?, disk?, image? (its Sandbox image), os_image? }. */
-  async create(body: any) {
+  /** A VM to create, checked: { name, platform, cpus?, memory?, disk?, image? (its Sandbox image), os_image? }. */
+  async createPlan(body: any): Promise<{ name: string, platform: string, given: Record<string, unknown> }> {
     const { name, platform, ...rest } = body ?? {}
     if (!name || !platform) throw refuse(null, 'InvalidInput', 'a machine needs a name and a platform')
     if (OFF.has(platform)) throw refuse(null, 'Unsupported', `${platform} machines are turned off`)
@@ -1161,7 +1234,12 @@ export class Machines {
     const given = pick(rest, Object.keys(rest))
     const extra = Object.keys(given).filter((k) => !declared.includes(k))
     if (extra.length) throw refuse(null, 'InvalidInput', `${platform} takes no ${extra.join(', ')} (its options: ${declared.join(', ') || 'none'})`)
-    try { return await this.lfs.machine.create(name, platform, { ...given, on_progress: this.progress(name, 'create'), detail: true }) } finally { this.platformsChanged(); this.metrics.relist() }
+    return { name, platform, given }
+  }
+
+  /** `machine create <name> <platform> --progress` (phases bundle, boot, worker) of a checked plan ({@link createPlan}). */
+  async create(plan: { name: string, platform: string, given: Record<string, unknown> }, hooks: Partial<MachineJobHooks> = {}) {
+    try { return await this.lfs.machine.create(plan.name, plan.platform, { ...plan.given, ...cliHooks(hooks), on_progress: hooks.on_progress ?? (() => {}), detail: true }) } finally { this.platformsChanged(); this.metrics.relist() }
   }
 
   /**
@@ -1171,18 +1249,72 @@ export class Machines {
    * record goes and the built-in comes back fresh), so the page only sends it
    * as that fix.
    */
-  async remove(name: string) {
-    const lfs = this.lfs
-    try { return await lfs.machine.remove(name, { on_progress: this.progress(name, 'remove'), detail: true }) } finally { this.platformsChanged(); this.metrics.relist() }
+  /**
+   * What a machine's guided Remove takes first, in order (router.ts wires
+   * them): a Sandbox on it (a forced remove, as the Sandbox page's), a Store
+   * on it (with every project in it). Unset, a remove that names any refuses.
+   */
+  removeHeld: { sandbox: (name: string) => Promise<unknown>, store: (name: string) => Promise<unknown> } | null = null
+
+  /**
+   * The guided Remove as one job: the Sandboxes and Stores the page named
+   * (phase `held`, one at a time, `{ done, total }` counting them), then
+   * `machine remove`. A Stop before the machine's own remove starts ends it
+   * between two of them (the one running finishes; the machine stays); the
+   * machine's `check` and `delete` are as a plain remove's.
+   */
+  /**
+   * A remove job's held names, each on `name`: a Store whose record puts it
+   * there (or that the machine's record lists), a Sandbox whose record does.
+   * Anything else is refused before the job runs: a machine remove closes or
+   * deletes only what that machine holds (DELETE /api/stores keeps its typed confirm).
+   */
+  private async checkHeld(name: string, held: { sandboxes: string[], stores: string[] }): Promise<void> {
+    const none = Promise.resolve([] as any[])
+    const [machines, stores, sandboxes] = await Promise.all([
+      held.stores.length ? this.lfs.machine.list({ detail: true }).then((a: any) => list(a?.items)) : none,
+      held.stores.length ? this.lfs.store.list({ detail: true }).then((a: any) => list(a?.items)) : none,
+      held.sandboxes.length ? pages((p) => this.lfs.sandbox.list({ machine: name, ...p, detail: true })) : none,
+    ])
+    const listed = new Set<string>(list(machines.find((m: any) => String(m?.machine) === name)?.stores).map(String))
+    const onIt = new Set<string>(stores.map(storeOf).filter((s: any) => s?.machine === name).map((s: any) => s.name))
+    const there = new Set<string>(sandboxes.map((r: any) => sandboxOf(r)).filter((b) => b.machine === name).map((b) => b.name))
+    const strangers = [
+      ...held.stores.filter((s) => !onIt.has(s) && !listed.has(s)).map((s) => `Store ${s}`),
+      ...held.sandboxes.filter((b) => !there.has(b)).map((b) => `Sandbox ${b}`),
+    ]
+    if (strangers.length) throw refuse(400, 'InvalidInput', `${strangers.join(', ')} ${strangers.length === 1 ? 'is' : 'are'} not on ${name}: a machine remove closes or deletes only what that machine holds`)
   }
 
-  /** A built-in's settings ({ image, docker, wsl }); a VM's `cpus`/`memory` are refused `Unsupported` by LayerFS 2.0 (no resizing; there is no `disk`). */
+  async removeWithHeld(name: string, held: { sandboxes: string[], stores: string[] }, hooks: Partial<MachineJobHooks> = {}) {
+    const items = [...held.sandboxes.map((n) => ['sandbox', n] as const), ...held.stores.map((n) => ['store', n] as const)]
+    if (items.length && !this.removeHeld) throw refuse(501, 'Unsupported', 'this host cannot remove what a machine holds')
+    for (let i = 0; i < items.length; i++) {
+      // a Stop between two of them: nothing more is removed and the machine stays
+      if (hooks.wait_signal?.aborted) throw Object.assign(new Error(`Stopped after ${i} of ${items.length}: ${name} stays`), { code: 'Stopped', transport: 'refusal', detail: { phase: 'held', committed: false, where: name, removed: items.slice(0, i).map(([k, n]) => `${k} ${n}`) } })
+      const [kind, item] = items[i]!
+      hooks.on_progress?.({ phase: 'held', done: i, total: items.length, item: `${kind} ${item}` })
+      await (kind === 'sandbox' ? this.removeHeld!.sandbox(item) : this.removeHeld!.store(item))
+    }
+    return this.remove(name, hooks)
+  }
+
+  async remove(name: string, hooks: Partial<MachineJobHooks> = {}) {
+    const lfs = this.lfs
+    try { return await lfs.machine.remove(name, { ...cliHooks(hooks), on_progress: hooks.on_progress ?? (() => {}), detail: true }) } finally { this.platformsChanged(); this.metrics.relist() }
+  }
+
+  /**
+   * A built-in's settings ({ image, docker, wsl }); a VM's `cpus`/`memory` are refused `Unsupported` by LayerFS 2.0 (no resizing; there is no `disk`).
+   * With a `call` id the page can Stop it while it waits its turn (host-calls.ts, §3C); once it runs it ends on its own.
+   */
   async update(name: string, body: any) {
     const changes = pick(body ?? {}, ['cpus', 'memory', 'image', 'docker', 'wsl'])
     if (body?.disk != null) throw refuse(400, 'InvalidInput', 'A machine\'s disk cannot be changed (LayerFS 2.0 resizes nothing).')
     // `docker: ""` clears docker's recorded socket (automatic until its next start records one)
     if (body?.docker === '') changes.docker = ''
-    try { return await this.lfs.machine.update(name, { ...changes, detail: true }) } finally { this.platformsChanged() }
+    const call = callIdOf(body)
+    try { return await this.calls.run(call, 'machine-update', name, 'queued', (run) => run.call((hooks) => this.lfs.machine.update(name, { ...changes, detail: true, ...hooks }))) } finally { this.platformsChanged() }
   }
 
   /** A machine write or an Engine start: the platforms (docker's socket, a VM tool) are probed again on the next read. */
@@ -1194,6 +1326,25 @@ export class Machines {
     if (!store || !machine) throw refuse(null, 'InvalidInput', 'name the Store and the machine')
     if (!this.place) throw refuse(null, 'Unsupported', 'this host has no Storage job table to push or pull with')
     return this.place(store, machine, made)
+  }
+}
+
+/** A remove job's `input.sandboxes` and `input.stores` (names), checked. */
+function heldOf(input: Record<string, unknown>): { sandboxes: string[], stores: string[] } {
+  const names = (v: unknown, what: string): string[] => {
+    if (v === undefined || v === null) return []
+    if (!Array.isArray(v) || !v.every((n) => typeof n === 'string' && n && !n.includes('\0'))) throw refuse(400, 'InvalidInput', `${what} is a list of names`)
+    return [...new Set(v as string[])]
+  }
+  return { sandboxes: names(input.sandboxes, 'sandboxes'), stores: names(input.stores, 'stores') }
+}
+
+/** A job's CLI hooks (its spawn, its wait and the signal that stops it while it waits), the ones it has. */
+function cliHooks(hooks: Partial<MachineJobHooks>): Partial<Pick<MachineJobHooks, 'on_spawn' | 'on_wait' | 'wait_signal'>> {
+  return {
+    ...(hooks.on_spawn ? { on_spawn: hooks.on_spawn } : {}),
+    ...(hooks.on_wait ? { on_wait: hooks.on_wait } : {}),
+    ...(hooks.wait_signal ? { wait_signal: hooks.wait_signal } : {}),
   }
 }
 

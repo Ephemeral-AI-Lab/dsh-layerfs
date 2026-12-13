@@ -133,11 +133,17 @@ function machinesOn(host, { missing = ['host:/var/run/docker.sock'] } = {}) {
   return { machines, log, events }
 }
 
-test('Machines.start on macOS launches the Engine before machine.start, and reports its stage', async () => {
-  const { machines, log, events } = machinesOn('macos')
-  await machines.start('docker')
+test('Machines.start on macOS launches the Engine before machine.start, and reports its stage (a start job\'s engine phase)', async () => {
+  const { machines, log } = machinesOn('macos')
+  const reports = []
+  await machines.start('docker', { on_progress: (p) => reports.push(p) })
   assert.deepEqual(log, ['open Docker', 'machine.start docker'])
-  assert.deepEqual(events.map((e) => `${e.progress.stage}:${e.progress.state}`), ['docker-engine:started', 'docker-engine:completed'])
+  assert.deepEqual(reports.map((p) => `${p.stage}:${p.state}`), ['docker-engine:started', 'docker-engine:completed'])
+  const fresh = machinesOn('macos').machines
+  const job = fresh.jobs.admit('start', 'docker', {}, (hooks) => fresh.start('docker', hooks))
+  const ended = await fresh.jobs.done(job.id)
+  assert.equal(ended.outcome, 'succeeded')
+  assert.deepEqual(ended.phases.map((p) => p.phase), ['engine'], 'the Engine launch is the job\'s first step')
 })
 
 test('Machines.start launches nothing on Linux, for another machine, or when more is missing', async () => {

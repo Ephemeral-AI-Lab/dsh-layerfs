@@ -10,7 +10,7 @@
 import { byActivity, newest } from '../ui/activity-order.ts'
 import { PageSearch } from '../ui/PageSearch.tsx'
 import clsx from 'clsx'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Button, IconChevronRightOutlineRegular, IconCopyOutlineRegular,
   IconFolderCloseRegular, IconSearchOutlineRegular, IconTrashOutlineRegular,
@@ -26,20 +26,22 @@ import { locales } from './locale.ts'
 import { unitsOf, upTime } from './metrics.ts'
 import {
   builtinSandbox, mountedProjects, notIsolated, sandboxActivitySummary, sandboxBackend, sandboxProjects, sandboxSpaceCell, sandboxState, sandboxStores,
-  type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
+  type Creation, type MachineInfo, type MachineSandbox, type MachineSandboxSpaceView,
   type SandboxActivity, type SandboxState as SandboxUiState,
 } from './model.ts'
 import { DeleteSandboxDialog } from './DeleteSandbox.tsx'
-import { SANDBOX_TILE, SandboxPeek } from './SandboxPeek.tsx'
+import { CreationProgress, RemovalProgress } from './SandboxJobs.tsx'
+import { sandboxRemoveOf, stopSandboxRemove, type SandboxRemoval } from './sandbox-removes.ts'
 import { HostModeTag, SandboxKindGlyph, SandboxState } from './SandboxState.tsx'
 import { useMachineSandboxSpace, useSandboxActivity } from './Sandboxes.tsx'
 import { spaceSize } from './space.ts'
 import { MachineEmpty, SkeletonBlock, renderMachineError, renderMachineSkeleton } from './states.tsx'
 import css from './sandbox-list.module.css'
-import { resolvePeek, usePeekMemory } from '../ui/peek-memory.ts'
 import { useUserFlip } from '../ui/user-flip.ts'
-import { useColumnFlip } from '../ui/peek-motion.ts'
 import { TerminalGlyph } from '../ui/TerminalGlyph.tsx'
+
+/** A Sandbox row icon's tone by its state. */
+export const SANDBOX_TILE: Record<string, 'accent' | 'danger' | undefined> = { running: 'accent', broken: 'danger', failed: 'danger' }
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 
 /** Host `/api/sandbox-activity` rejects > 50 names (`ACTIVITY_LIMIT = 50`). */
@@ -74,6 +76,8 @@ export interface SandboxListRow {
   endedAt?: number | null | undefined
   /** True when the row represents a synthetic in-flight create not yet in `sandbox.list`. */
   synthetic?: boolean | undefined
+  /** The running create a synthetic row stands for: its bar and Stop fill the Doing column. */
+  creation?: Creation | undefined
 }
 
 export interface ResolvedSandboxRow {
@@ -89,8 +93,6 @@ export interface ResolvedSandboxRow {
 
 export interface SandboxListProps {
   rows: readonly SandboxListRow[]
-  /** Keep the Peek open across tabs and visits (ui/peek-memory.ts), as Home does. */
-  peekId?: string | undefined
   hideMachine?: boolean | undefined
   /** Leave out what is uncommitted (Home): the Changes column and the running row's count. */
   hideChanges?: boolean | undefined
@@ -104,10 +106,12 @@ export interface SandboxListProps {
   onClearExternalFilter?: (() => void) | undefined
   onOpen: (name: string, tab: SandboxListTab) => void
   onOpenMachine?: ((machine: string) => void) | undefined
-  /** Show a project (`<store>/<project>`) on Storage (the Peek's Projects). */
+  /** Show a project (`<store>/<project>`) on Storage. */
   onOpenProject?: ((ref: string) => void) | undefined
   onDelete: (name: string) => void
   deleting?: ReadonlySet<string> | undefined
+  /** The host's Sandbox removes (sandbox-removes.ts): a Sandbox being deleted shows its bar and Stop. */
+  removals?: readonly SandboxRemoval[] | undefined
   t?: Translate | undefined
   now?: number | undefined
   disableReads?: boolean | undefined
@@ -483,10 +487,10 @@ export function SandboxList({
   onOpenProject,
   onDelete,
   deleting,
+  removals,
   t: tOverride,
   now: nowOverride,
   disableReads = false,
-  peekId,
 }: SandboxListProps): ReactNode {
   const mc = useMachinesMaybe()
   const t = tOverride ?? mc?.t ?? fallbackT
@@ -498,15 +502,10 @@ export function SandboxList({
   const [spaceMap, setSpaceMap] = useState<Record<string, MachineSandboxSpaceView | null>>({})
   const [activityMap, setActivityMap] = useState<Record<string, SandboxActivity>>({})
   const [visibleNames, setVisibleNames] = useState<string[]>([])
-  const peekMem = usePeekMemory(peekId)
-  const setPeekName = peekMem.set
   const [deleteTarget, setDeleteTarget] = useState<ResolvedSandboxRow | null>(null)
   const [localDeleting, setLocalDeleting] = useState<Set<string>>(() => new Set())
   const tableRef = useRef<HTMLTableElement | null>(null)
   const pendingActivityRef = useRef<string[]>([])
-  const nameButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
-  const restoreFocusRef = useRef<string | null>(null)
-  const focusedRowRef = useRef<string | null>(null)
 
   const onSpace = useCallback((name: string, view: MachineSandboxSpaceView | null) => {
     setSpaceMap((prev) => (prev[name] === view ? prev : { ...prev, [name]: view }))
@@ -565,12 +564,13 @@ export function SandboxList({
   }, [rows])
 
   const effectiveDeleting = useMemo(() => {
-    if (localDeleting.size === 0) return deleting
-    if (!deleting || deleting.size === 0) return localDeleting
+    // a remove the host runs (from any view) marks its row as deleting too
+    const removing = (removals ?? []).filter((r) => !r.ended).map((r) => r.name)
+    if (localDeleting.size === 0 && removing.length === 0) return deleting
     const merged = new Set(deleting)
-    for (const name of localDeleting) merged.add(name)
+    for (const name of [...localDeleting, ...removing]) merged.add(name)
     return merged
-  }, [deleting, localDeleting])
+  }, [deleting, localDeleting, removals])
 
   const resolved = useMemo(
     () => rows.map((row) => resolveRow(row, cachedSpaceMap, cachedActivityMap, effectiveDeleting)),
@@ -579,28 +579,12 @@ export function SandboxList({
 
   const shown = useMemo(() => arrangeRows(resolved, query), [resolved, query])
 
-  const peekName = resolvePeek(peekMem, shown.filter((r) => !r.row.synthetic).map((r) => r.row.sandbox.name))
-  const peeked = useMemo(
-    () => (peekName ? shown.find((r) => r.row.sandbox.name === peekName) ?? null : null),
-    [peekName, shown],
-  )
-  const peekOpen = peeked !== null
-  // the columns that stay slide into place when a Peek hides three (or brings them back)
-  const columns = useColumnFlip(tableRef, peekOpen)
-
-  useEffect(() => {
-    if (peekOpen || !restoreFocusRef.current) return
-    const target = restoreFocusRef.current
-    restoreFocusRef.current = null
-    nameButtonRefs.current.get(target)?.focus({ preventScroll: true })
-  }, [peekOpen])
-
   const shownOrderKey = useMemo(() => shown.map((r) => r.row.sandbox.name).join(','), [shown])
 
   // rows move only after the user's sort, or as a Sandbox created or deleted from here appears, lands or leaves
   // (ui/user-flip.ts); live progress and refreshes that re-sort never move them
   const synthetic = new Set(rows.filter((r) => r.synthetic).map((r) => r.sandbox.name))
-  const flip = useUserFlip(tableRef, resolved.map((r) => r.row.sandbox.name), {
+  useUserFlip(tableRef, resolved.map((r) => r.row.sandbox.name), {
     attr: 'data-sandbox-row', ownChanges: true,
     own: (name) => synthetic.has(name) || !!effectiveDeleting?.has(name),
   })
@@ -663,9 +647,6 @@ export function SandboxList({
     const inView = shown
       .filter((r) => r.uiState === 'running' && !r.row.activity && visibleSet.has(r.row.sandbox.name))
       .map((r) => r.row.sandbox.name)
-    if (peeked && peeked.uiState === 'running' && !peeked.row.activity && !inView.includes(peeked.row.sandbox.name)) {
-      inView.unshift(peeked.row.sandbox.name)
-    }
     let kept: string[] = []
     if (query.trim().length > 0 && pendingActivityRef.current.length > 0) {
       const stillPending = new Set(
@@ -678,7 +659,7 @@ export function SandboxList({
     const combined = [...new Set([...inView, ...kept])].slice(0, ACTIVITY_BATCH_LIMIT)
     pendingActivityRef.current = combined
     return combined
-  }, [shown, visibleNames, peeked, query, resolved, activityMap])
+  }, [shown, visibleNames, query, resolved, activityMap])
 
   const readHooks = !disableReads && mc !== null && rows.length > 0 && (
     <SandboxListReads
@@ -714,48 +695,6 @@ export function SandboxList({
     onClearExternalFilter?.()
   }
 
-  const closePeek = (returnFocus = true) => {
-    columns.arm()
-    if (returnFocus && peekName) restoreFocusRef.current = peekName
-    setPeekName(null)
-  }
-
-  const togglePeek = (name: string) => {
-    columns.arm()
-    if (peekName === name) {
-      closePeek(true)
-    } else {
-      restoreFocusRef.current = null
-      setPeekName(name)
-    }
-  }
-
-  const movePeek = (delta: number) => {
-    const clickableRows = shown.filter((r) => !r.row.synthetic)
-    if (clickableRows.length === 0) return
-    const anchor = peekName ?? focusedRowRef.current
-    const idx = anchor ? clickableRows.findIndex((r) => r.row.sandbox.name === anchor) : -1
-    const nextIdx = idx < 0
-      ? (delta > 0 ? 0 : clickableRows.length - 1)
-      : Math.min(clickableRows.length - 1, Math.max(0, idx + delta))
-    restoreFocusRef.current = null
-    if (!peekOpen) columns.arm()
-    setPeekName(clickableRows[nextIdx]!.row.sandbox.name)
-  }
-
-  const onTableKeyDown = (e: KeyboardEvent<HTMLTableElement>) => {
-    if (e.defaultPrevented) return
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault()
-      movePeek(e.key === 'ArrowDown' ? 1 : -1)
-      return
-    }
-    if (e.key === 'Escape' && peekOpen) {
-      e.preventDefault()
-      closePeek(true)
-    }
-  }
-
   return (
     <div className={css.listWrap} data-sandbox-list>
       {readHooks}
@@ -774,7 +713,7 @@ export function SandboxList({
           />
       </PageSearch>
 
-      <div className={css.listAndPeek} data-peek={peekOpen ? '' : undefined}>
+      <div className={css.listBody}>
         {shown.length === 0 ? (
           <MachineEmpty
             title={t('sbListNoMatch')}
@@ -784,15 +723,15 @@ export function SandboxList({
           />
         ) : (
           <div className={css.tableWrap}>
-            <table ref={tableRef} className={css.table} data-resource-columns={!hideMachine && hideChanges && !peekOpen || undefined} data-no-machine={hideMachine || undefined} onKeyDown={onTableKeyDown}>
+            <table ref={tableRef} className={css.table} data-resource-columns={!hideMachine && hideChanges || undefined} data-no-machine={hideMachine || undefined}>
               <thead>
                 <tr>
                   <th scope="col">{t('sbListColSandbox')}</th>
                   {!hideMachine && <th scope="col">{t('colMachine')}</th>}
-                  {!peekOpen && <th scope="col">{t('sbListColProjects')}</th>}
-                  {!peekOpen && <th scope="col">{t('sbListColDoing')}</th>}
-                  {!peekOpen && !hideChanges && <th scope="col">{t('sbListColChanges')}</th>}
-                  {!peekOpen && <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>}
+                  <th scope="col">{t('sbListColProjects')}</th>
+                  <th scope="col">{t('sbListColDoing')}</th>
+                  {!hideChanges && <th scope="col">{t('sbListColChanges')}</th>}
+                  <th scope="col"><span className={css.srOnly}>{t('sbListMore')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -805,7 +744,7 @@ export function SandboxList({
                     const open = notIsolated(sandboxBackend(s, r.row.machine))
                     const openMark = open && <span className={css.notIsolated} title={t('sbNotIsolatedTitle')} data-not-isolated="">{t('sbNotIsolated')}</span>
                     const clickable = !r.row.synthetic
-                    const selected = peeked?.row.sandbox.name === s.name
+                    const removal = removals ? sandboxRemoveOf(removals, s.name) : undefined
                     const acts = r.uiState === 'running' && r.activity && !r.activity.error ? r.activity.workspaces : null
                     const summary = acts && acts.length > 0 && !s.legacy
                       ? { count: acts.length, files: acts.every((w) => w.changes) ? acts.reduce((n, w) => n + (w.changes?.files ?? 0), 0) : -1 }
@@ -820,9 +759,7 @@ export function SandboxList({
                         data-sandbox-row={s.name}
                         data-state={r.uiState}
                         data-clickable={clickable ? 'true' : 'false'}
-                        aria-selected={selected || undefined}
-                        onFocus={() => { focusedRowRef.current = s.name }}
-                        onClick={clickable ? () => togglePeek(s.name) : undefined}
+                        onClick={clickable ? () => onOpen(s.name, 'overview') : undefined}
                       >
                         <td data-col="name">
                           <div className={css.nameWrap}>
@@ -830,14 +767,10 @@ export function SandboxList({
                           <div className={css.nameText}>
                           <div className={css.nameCell}>
                             <button
-                              ref={(el) => {
-                                if (el) nameButtonRefs.current.set(s.name, el)
-                                else nameButtonRefs.current.delete(s.name)
-                              }}
                               type="button"
                               className={css.nameButton}
                               disabled={!clickable}
-                              onClick={(e) => { e.stopPropagation(); if (clickable) togglePeek(s.name) }}
+                              onClick={(e) => { e.stopPropagation(); if (clickable) onOpen(s.name, 'overview') }}
                             >
                               {s.name}
                             </button>
@@ -845,7 +778,7 @@ export function SandboxList({
                             {host && <HostModeTag t={t} />}
                           </div>
                           {summary ? (
-                            // a running Sandbox: how many Workspaces and (unless hidden) what is uncommitted; its Branches on hover (and in its Peek), its projects in their column
+                            // a running Sandbox: how many Workspaces and (unless hidden) what is uncommitted; its Branches on hover, its projects in their column
                             <div className={css.where} title={(r.branches ?? []).map((branch) => t('onBranch', { branch })).join(' · ') || undefined}>
                               <span>{summary.count === 1 ? t('factWorkspaceOne') : t('factWorkspaces', { n: String(summary.count) })}</span>
                               {host && <span data-host-where="">{hostModeWhere(r.row, t)}</span>}
@@ -876,46 +809,28 @@ export function SandboxList({
                             </span>
                           </td>
                         )}
-                        {!peekOpen && (
-                          <td data-col="projects" data-label={t('sbListColProjects')} title={projects.title}>{projects.node}</td>
-                        )}
-                        {!peekOpen && (
-                          <td data-col="doing" data-label={t('sbListColDoing')}>
-                            <span className={css.doing} data-busy={d.busy || undefined} title={d.title}>
-                              {d.busy && <StatusDot state="ongoing" size={10} />}
-                              <span>{d.text}</span>
-                            </span>
-                          </td>
-                        )}
-                        {!peekOpen && !hideChanges && <td data-col="changes" data-label={t('sbListColChanges')} title={changes.title}>{changes.node}</td>}
-                        {!peekOpen && (
-                          <td className={css.actionsCell} data-col="actions">
-                            <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
-                          </td>
-                        )}
+                        <td data-col="projects" data-label={t('sbListColProjects')} title={projects.title}>{projects.node}</td>
+                        <td data-col="doing" data-label={t('sbListColDoing')}>
+                          {/* a create or remove the host runs: its bar, step and Stop */}
+                          {r.row.creation && mc ? <CreationProgress c={r.row.creation} t={t} onStop={mc.stopCreation} />
+                            : removal && mc ? <RemovalProgress r={removal} t={t} onStop={(id) => stopSandboxRemove(mc.api, id)} />
+                              : (
+                                <span className={css.doing} data-busy={d.busy || undefined} title={d.title}>
+                                  {d.busy && <StatusDot state="ongoing" size={10} />}
+                                  <span>{d.text}</span>
+                                </span>
+                              )}
+                        </td>
+                        {!hideChanges && <td data-col="changes" data-label={t('sbListColChanges')} title={changes.title}>{changes.node}</td>}
+                        <td className={css.actionsCell} data-col="actions">
+                          <RowActions r={r} t={t} onOpen={onOpen} onOpenMachine={onOpenMachine} onDelete={onDelete} />
+                        </td>
                       </tr>
                     )
                   })}
               </tbody>
             </table>
           </div>
-        )}
-        {peeked && (
-          <SandboxPeek
-            row={peeked}
-            doing={formatDoing(peeked, t, tw, now)}
-            stale={staleInfo(peeked.spaceCell.stale, t)}
-            onClose={() => closePeek(true)}
-            onOpen={onOpen}
-            onOpenMachine={onOpenMachine}
-            onOpenProject={onOpenProject}
-            onDelete={(name) => {
-              if (mc && typeof mc.closeSandbox === 'function') setDeleteTarget(peeked)
-              else onDelete(name)
-            }}
-            onMove={movePeek}
-            t={t}
-          />
         )}
       </div>
       {deleteTarget && mc && (

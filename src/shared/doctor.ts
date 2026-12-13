@@ -13,8 +13,8 @@ export const KINDS: readonly Kind[] = ['home', 'machine', 'worker', 'sandbox', '
 
 /**
  * The child lists a node may carry, by the kind they hold, in the answers' order.
- * Buckets are not among them: backups are turned off in dsh-layerfs, so a
- * `buckets` list LayerFS answers is not read (its records stay in the home).
+ * Buckets are not among them: Home › Buckets checks a bucket (a listing), so a
+ * `buckets` list LayerFS answers is not read here.
  */
 export const LISTS: Readonly<Record<string, Kind>> = {
   machines: 'machine', workers: 'worker', sandboxes: 'sandbox', daemons: 'daemon', workspaces: 'workspace',
@@ -54,7 +54,7 @@ export function safetyOf(remedy: Pick<Remedy, 'safety' | 'steps'>): Safety {
   return SAFETIES[worst]
 }
 
-/** Whether a remedy runs a `backup` call: backups are turned off in dsh-layerfs, so the page offers none and the host refuses one. */
+/** Whether a remedy runs a `backup` call: backups run from Home › Buckets and the Store page, so the Doctor page offers none and the host refuses one. */
 export const backupRemedy = (remedy: Pick<Remedy, 'steps'> | null | undefined): boolean =>
   Array.isArray(remedy?.steps) && remedy.steps.some((s) => typeof s?.call === 'string' && /^backup[.:]/.test(s.call))
 
@@ -198,8 +198,8 @@ export interface FixStep { family: string, call: string, args: string[] }
  *   restart  `layerfs machine stop M && layerfs machine start M` (a worker that does not answer)
  *   start    `layerfs machine start M` (also an outdated worker since LayerFS a450128120: replaced in place, its Sandboxes kept)
  *   delete   `layerfs project delete S/P`
- * Anything else (a `layerfs backup …` line among them: backups are turned off
- * here) stays text to copy: a command with an option is never run, so
+ * Anything else (a `layerfs backup …` line among them: backups run from the
+ * Store page) stays text to copy: a command with an option is never run, so
  * the page never runs a `--force` (an outdated worker with Sandboxes on it).
  */
 export interface Fix { kind: 'restart' | 'start' | 'delete', steps: FixStep[] }
@@ -256,7 +256,7 @@ export function parseFix(line: string | null | undefined): Fix | null {
  *   attach    `layerfs store attach S --machine M` (a PostgreSQL Store's Sandbox on a machine
  *             not attached to it): attaches M, which checks the database from there
  * Any other option (`--force`, `--mount …`) or command keeps it a tip, a
- * `layerfs backup …` line among them (backups are turned off in dsh-layerfs).
+ * `layerfs backup …` line among them (backups run from the Store page).
  */
 export type RunnableFix =
   | { kind: 'start' | 'stop' | 'restart' | 'prune' | 'doctor' | 'removeMachine', machine: string }

@@ -1,6 +1,6 @@
 /** Storage's pure rules: placement, attention and job words. No React. */
 import type { Tone } from '../ui/index.tsx'
-import type { JobKind, StorageJob, StorageView, StoreFormat, StoreRow } from './types.ts'
+import type { JobKind, JobWait, StorageJob, StorageView, StoreFormat, StoreRow } from './types.ts'
 import type { StorageKey, StorageT } from './locale.ts'
 import { isHostName } from '../../shared/host-machine.ts'
 
@@ -11,14 +11,17 @@ export const inHome = (s: StoreRow): boolean => s.kind === 'sqlite' && isHostNam
 export const canAddProject = (s: StoreRow): boolean => s.state === 'ready'
 
 /**
- * Why an action that requires a Ready Store (Push, Pull, Move, Add project)
- * waits, or null when the Store is ready.
+ * Why an action that requires a Ready Store (Push, Pull, Move, Backup,
+ * Restore, Compact) waits, or null when the Store is ready. A Store that a
+ * project is being added to waits for it (Add project itself never does:
+ * its caller passes the row without `adding`).
  */
 export function storeWaitsFor(
-  s: Pick<StoreRow, 'name' | 'state' | 'blockedBy' | 'op' | 'fix' | 'job'>,
+  s: Pick<StoreRow, 'name' | 'state' | 'blockedBy' | 'op' | 'fix' | 'job' | 'adding'>,
   t: StorageT,
   runningJob = false,
 ): string | null {
+  if (s.adding && !runningJob && !s.job) return t('storeAddingWait', { name: s.adding })
   const localBusy = runningJob || !!s.job
   if (s.state === 'ready' && !localBusy) return null
   if (localBusy) return t('storeNeedsOpFinish')
@@ -48,11 +51,11 @@ export function storeWaitsFor(
  * offered, since running it is that fix.
  */
 export function compactWaitsFor(
-  s: Pick<StoreRow, 'name' | 'state' | 'blockedBy' | 'op' | 'fix' | 'job'>,
+  s: Pick<StoreRow, 'name' | 'state' | 'blockedBy' | 'op' | 'fix' | 'job' | 'adding'>,
   t: StorageT,
   runningJob = false,
 ): string | null {
-  if (!runningJob && !s.job && s.state === 'broken' && s.fix === `layerfs store compact ${s.name}`) return null
+  if (!runningJob && !s.job && !s.adding && s.state === 'broken' && s.fix === `layerfs store compact ${s.name}`) return null
   return storeWaitsFor(s, t, runningJob)
 }
 
@@ -227,7 +230,14 @@ export function brokenWords(s: Pick<StoreRow, 'kind' | 'state' | 'reason' | 'pos
 }
 
 /** Whether a Store's sessions are unavailable (owner Q-R3): broken (outdated, missing, …) or blocked, until its fix. */
-export const sessionsUnavailable = (s: { state?: string | null } | undefined): boolean => s?.state === 'broken' || s?.state === 'blocked'
+export const sessionsUnavailable = (s: { state?: string | null, op?: { name: string } | null } | undefined): boolean =>
+  s?.state === 'broken' || s?.state === 'blocked' || (s?.state === 'busy' && !!s.op && !sharedOp(opWord(s.op.name)))
+
+/** Why sessions can't open on the Store now: an operation that holds it to itself (a restore, a move), or a Store that can't open. */
+export function sessionsBlockedWhy(s: { name?: string, state?: string | null, op?: { name: string } | null } | undefined, t: StorageT): string {
+  if (s?.state === 'busy' && s.op) return t('ovSessionBusy', { what: busyWords(opWord(s.op.name), t) })
+  return t('ovSessionBlocked')
+}
 
 /**
  * A Store's hover tip: LayerFS's own sentence when its answer has one; a
@@ -258,6 +268,9 @@ export const STEPS: Record<JobKind, readonly string[]> = {
   push: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
   pull: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
   move: ['check', 'snapshot', 'send', 'verify', 'install', 'record', 'retire'],
+  // backup.create and backup.restore (LayerFS on_progress)
+  backup: ['check', 'snapshot', 'send', 'hash', 'upload'],
+  restore: ['check', 'download', 'verify', 'install'],
   // a sqlite Store's; the host names a PostgreSQL Store's own (`steps`)
   compact: ['mark', 'build', 'verify', 'install'],
   // a sqlite Store's; a PostgreSQL Store's (check, convert) come from the host (`steps`)
@@ -277,12 +290,27 @@ export function stepsOf(j: StorageJob): { step: string, state: StepState }[] {
   return steps.map((step, i) => ({ step, state: ok || i < at ? 'done' : i === at ? (j.error ? 'failed' : 'now') : 'todo' }))
 }
 
+/**
+ * How long each step of a job takes next to the others, so the bar moves at the pace the work does;
+ * a kind not listed weighs its steps equally. Backup: measured on 3080 (2026-12-12, ex378, a 1.1 GB
+ * SQLite Store on docker to MinIO): check 0.7 s, snapshot 44 s, send 51 s, hash 2 s, upload 18 s.
+ * A step the job went past without starting it (a Store on this computer has no send) weighs nothing.
+ */
+export const STEP_WEIGHTS: Partial<Record<JobKind, Readonly<Record<string, number>>>> = {
+  backup: { check: 1, snapshot: 38, send: 44, hash: 2, upload: 15 },
+}
+
 export function rawShareOf(j: StorageJob): number {
   if (j.ended) return 1
   const steps = stepsOf(j)
   const at = Math.max(0, steps.findIndex((s) => s.state === 'now'))
   const inner = j.total ? Math.min(1, Math.max(0, (j.done ?? 0) / j.total)) : 0
-  const halfShare = (at + inner) / Math.max(1, steps.length)
+  const table = STEP_WEIGHTS[j.kind]
+  const seen = new Set((j.phases ?? []).filter((p) => p.half === (j.half ?? null)).map((p) => p.phase))
+  const weights = steps.map((s, i) => (!table ? 1 : i < at && seen.size > 0 && !seen.has(s.step) ? 0 : table[s.step] ?? 1))
+  const all = weights.reduce((n, w) => n + w, 0) || 1
+  const before = weights.slice(0, at).reduce((n, w) => n + w, 0)
+  const halfShare = (before + (weights[at] ?? 0) * inner) / all
   const half = j.kind === 'move' ? (j.half === 'push' ? 1 : 0) : 0
   const runs = j.kind === 'move' ? 2 : 1
   return Math.min(0.99, Math.max(0, (half + halfShare) / runs))
@@ -304,6 +332,8 @@ const halfRank = (half: StorageJob['half']): number => (half === 'push' ? 2 : ha
 export function mergeJob(old: StorageJob | undefined, incoming: StorageJob): StorageJob {
   if (!old) return incoming.ended ? incoming : { ...incoming, maxShare: rawShareOf(incoming) }
   if (old.ended && !incoming.ended) return old
+  // an older copy (a start's or Stop's answer arriving after the job's next event) never replaces a newer one
+  if (old.rev != null && incoming.rev != null && incoming.rev < old.rev) return old
   if (incoming.ended) return { ...incoming, maxShare: 1 }
   const oldShare = shareOf(old)
   const nextRaw = rawShareOf(incoming)
@@ -350,6 +380,9 @@ export function stepWords(step: string | null, t: StorageT): string {
     case 'snapshot': return t('stepSnapshot')
     case 'send': return t('stepSend')
     case 'verify': return t('stepVerify')
+    case 'hash': return t('stepHash')
+    case 'upload': return t('stepUpload')
+    case 'download': return t('stepDownload')
     case 'install': return t('stepInstall')
     case 'record': return t('stepRecord')
     case 'retire': return t('stepRetire')
@@ -371,6 +404,8 @@ export function doingWords(j: StorageJob, t: StorageT): string {
     case 'push': return t(j.made ? 'jobMaking' : 'jobPushing', { place: placeWords(j.target) })
     case 'pull': return t('jobPulling', { place: placeWords(j.from) })
     case 'move': return t('jobMoving', { place: placeWords(j.target) })
+    case 'backup': return t('jobBackingUp', { place: j.target })
+    case 'restore': return t('jobRestoring', { place: j.target })
     case 'compact': return t('jobCompacting', { place: j.store })
     case 'upgrade': return t('jobUpgrading', { place: j.store })
   }
@@ -432,7 +467,12 @@ export function endedWords(j: StorageJob, t: StorageT, size?: (n: number) => str
   if (j.kind === 'upgrade') return upgradeEnd(j, t).word
   if (j.outcome === 'unknown') return t('jobUnknown')
   if (j.outcome === 'interrupted') return t('jobInterrupted')
-  const place = j.kind === 'pull' ? placeWords(j.from) : j.kind === 'compact' ? j.store : placeWords(j.target)
+  // a Stop LayerFS honoured left both sides as they were
+  if (j.outcome === 'stopped' && j.kind === 'backup') return t('jobBackupStopped', { place: j.target })
+  if (j.outcome === 'stopped' && j.kind === 'restore') return t('jobRestoreStopped', { store: j.store })
+  if (j.outcome === 'stopped' && j.kind === 'move' && j.half === 'push') return t('jobMoveStoppedHome', { store: j.store })
+  if (j.outcome === 'stopped') return t('jobStoppedStore', { store: j.store })
+  const place = j.kind === 'pull' ? placeWords(j.from) : j.kind === 'compact' ? j.store : j.kind === 'backup' || j.kind === 'restore' ? j.target : placeWords(j.target)
   const failPhase = j.error?.phase ?? j.phase ?? null
   if (j.error && failPhase === 'retire' && (j.kind === 'push' || j.kind === 'pull' || j.kind === 'move')) {
     return j.kind === 'pull' || j.half === 'pull'
@@ -457,6 +497,14 @@ export function endedWords(j: StorageJob, t: StorageT, size?: (n: number) => str
     case 'push': return t(j.made ? 'jobMade' : 'jobPushed', { place })
     case 'pull': return t('jobPulled', { place })
     case 'move': return t('jobMoved', { place })
+    case 'backup':
+    case 'restore': {
+      // how much it moved and how long it took, when both are known
+      const moved = movedBytes(j)
+      const took = j.ended && j.started ? j.ended - j.started : null
+      const key = j.kind === 'backup' ? (moved !== null && size && took !== null ? 'jobBackedUpIn' : 'jobBackedUp') : (moved !== null && size && took !== null ? 'jobRestoredIn' : 'jobRestored')
+      return t(key, { place, size: moved !== null && size ? size(moved) : '', time: took !== null ? elapsedWords(took) : '' })
+    }
     case 'compact': {
       // the report's own words: nothing was worth rebuilding, or what the Store shrank by
       if (j.result?.outcome === 'unchanged') return t('jobCompactedNone', { place })
@@ -559,6 +607,98 @@ export function upgradeEnd(j: StorageJob, t: StorageT): { state: UpgradeEndState
   return { state: 'error', word: inUseJob(j) ? t('jobInUse', { what: kindWords(j.kind, t), place }) : failedWords(j.kind, place, phase, t), tip, check: false }
 }
 
+/** A running job's step in words, naming where its bytes go when the step moves them (a backup's copy and upload, a restore's download). */
+export function jobStepWords(j: Pick<StorageJob, 'kind' | 'phase' | 'target'>, t: StorageT): string {
+  if (j.kind === 'backup' && j.phase === 'send') return t('stepCopyHere')
+  if (j.kind === 'backup' && j.phase === 'upload') return t('stepUploadTo', { place: j.target })
+  if (j.kind === 'restore' && j.phase === 'download') return t('stepDownloadFrom', { place: j.target })
+  return stepWords(j.phase, t)
+}
+
+/** When the job's current step began: its phase's first record, else the job's start. */
+export function stepStartedAt(j: Pick<StorageJob, 'phase' | 'half' | 'phases' | 'started'>): number {
+  const p = (j.phases ?? []).find((x) => x.phase === j.phase && x.half === (j.half ?? null))
+  return p?.at ?? j.started
+}
+
+/** How many bytes a backup or restore moved: LayerFS's answer, else the last step's total. */
+export function movedBytes(j: Pick<StorageJob, 'result' | 'total'>): number | null {
+  const r = j.result as { size?: unknown, bytes?: unknown } | null | undefined
+  if (typeof r?.size === 'number') return r.size
+  if (typeof r?.bytes === 'number') return r.bytes
+  return j.total ?? null
+}
+
+/** An operation's name as one word, as LayerFS's `intent::word` shows it: `backup.create` is backup, `backup.restore` restore, `store.move` move. */
+export function opWord(name: string | null | undefined): string | null {
+  if (!name) return null
+  if (name === 'backup.create') return 'backup'
+  if (name === 'backup.restore') return 'restore'
+  return name.slice(name.lastIndexOf('.') + 1)
+}
+
+/** Whether an operation shares its Store (`intent::exclusive` is false for both): a backup and a compaction run beside its readers and writers. */
+export const sharedOp = (op: string | null | undefined): boolean => op === 'backup' || op === 'compact'
+
+/** The operation the Store runs now, as one word: this host's running job first, else the Store's own `op` (another client's); null when none runs. */
+export function busyOp(s: Pick<StoreRow, 'state' | 'op'>, job?: Pick<StorageJob, 'kind' | 'ended'> | null): string | null {
+  if (job && !job.ended) return job.kind === 'push' || job.kind === 'pull' ? 'move' : job.kind
+  return s.op ? opWord(s.op.name) : null
+}
+
+const BUSY_WORDS: Record<string, Parameters<StorageT>[0]> = { backup: 'stateBackingUp', restore: 'stateRestoring', compact: 'stateCompacting', move: 'stateMoving', upgrade: 'stateUpgrading', remove: 'stateRemoving' }
+
+/** A busy Store's state in words: what it does ("Backing up", "Restoring"), "Busy" for an operation without its own word. */
+export const busyWords = (op: string | null | undefined, t: StorageT): string => t((op && BUSY_WORDS[op]) || 'stateBusy')
+
+/** A busy Store's tip: what still works while the operation runs. */
+export const busyTip = (op: string | null | undefined, t: StorageT): string => t(sharedOp(op) ? 'busyTipShared' : 'busyTipExclusive')
+
+/**
+ * Whether the Store's running operation shares it: LayerFS runs a backup and a compaction beside the
+ * Store's readers and writers (`intent::exclusive`), so mounts, commits and Add project go on.
+ */
+export function runsBeside(s: Pick<StoreRow, 'state' | 'op'>, job?: Pick<StorageJob, 'kind' | 'ended'> | null): boolean {
+  if (job && !job.ended) return sharedOp(busyOp(s, job)) && (s.state === 'ready' || (s.state === 'busy' && (!s.op || sharedOp(opWord(s.op.name)))))
+  return s.state === 'busy' && !!s.op && sharedOp(opWord(s.op.name))
+}
+
+/** Why a restore of the Store waits for its Workspaces: LayerFS refuses one while anything holds the Store (`InUse`); null when none is mounted. */
+export const restoreWaitsFor = (s: Pick<StoreRow, 'name'>, mounted: number, t: StorageT): string | null =>
+  mounted > 0 ? t('bkRestoreNeedsClosed', { count: mounted, store: s.name }) : null
+
+/**
+ * Whether a running backup or restore can still stop (LayerFS stops it at its next safe point, leaving
+ * the Store and the bucket as they were); a restore's install, one rename, can't. Null: it can; else why not.
+ */
+export function stopBlocked(j: Pick<StorageJob, 'kind' | 'phase' | 'ended'>, t: StorageT): string | null {
+  if (j.ended) return t('jobCantStop')
+  if (j.kind === 'restore' && j.phase === 'install') return t('jobStopInstalling')
+  return j.phase && NO_STOP[j.kind].includes(j.phase) ? t('jobStopPast', { step: stepWords(j.phase, t) }) : null
+}
+
+/**
+ * The phases where a job can no longer stop (the host's jobs.ts NO_STOP): past
+ * LayerFS's point of no return a Stop is refused, so it never turns a
+ * finishing job into an unknown one. A backup stops anywhere.
+ */
+export const NO_STOP: Record<JobKind, readonly string[]> = {
+  push: ['install', 'record', 'retire'],
+  pull: ['install', 'record', 'retire'],
+  move: ['install', 'record', 'retire'],
+  backup: [],
+  restore: ['install'],
+  compact: ['install', 'swap', 'cleanup'],
+  upgrade: ['commit'],
+}
+
+/** Asks the host to stop Storage job `id` (any kind; refused past its point of no return). */
+export const stopStorageJob = (api: { call: <T>(method: string, path: string, body?: unknown) => Promise<T> }, id: string): Promise<StorageJob> =>
+  api.call<StorageJob>('POST', `/api/storage-jobs/${encodeURIComponent(id)}/stop`)
+
+/** What a Stop keeps, as its tip: the Store (and a bucket's copy) as they were. */
+export const stopTip = (j: Pick<StorageJob, 'kind'>, t: StorageT): string => t(j.kind === 'backup' || j.kind === 'restore' ? 'jobStopTip' : j.kind === 'move' ? 'jobStopTipMove' : 'jobStopTipStore')
+
 /** Elapsed time as m:ss (h:mm:ss past an hour). */
 export function elapsedWords(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000))
@@ -573,9 +713,19 @@ export function kindWords(kind: JobKind, t: StorageT): string {
     case 'push': return t('kindPush')
     case 'pull': return t('kindPull')
     case 'move': return t('kindMove')
+    case 'backup': return t('kindBackup')
+    case 'restore': return t('kindRestore')
     case 'compact': return t('kindCompact')
     case 'upgrade': return t('kindUpgrade')
   }
+}
+
+/** The backups and restores through a bucket that its page shows: every running one, then each Store's last one while it failed (until dismissed) or ended well a minute ago. */
+export function bucketJobs(jobs: readonly StorageJob[], bucket: string, dismissed: ReadonlySet<string>, now: number): StorageJob[] {
+  const mine = jobs.filter((j) => (j.kind === 'backup' || j.kind === 'restore') && j.target === bucket)
+  const stores = [...new Set(mine.map((j) => j.store))]
+  return stores.map((store) => cardJob(mine, store, dismissed, now)).filter((j): j is StorageJob => !!j)
+    .sort((a, b) => Number(!!a.ended) - Number(!!b.ended) || b.started - a.started)
 }
 
 /** How long a job that ended well stays on its Store. */
@@ -644,4 +794,10 @@ export function pgDefaultMachine(s: Pick<StoreRow, 'attached'> | undefined, mach
 function failedWords(kind: JobKind, place: string, phase: string | null, t: StorageT): string {
   const what = kindWords(kind, t)
   return phase ? t('jobFailed', { what, place, phase: stepWords(phase, t) }) : t('jobFailedEarly', { what, place })
+}
+
+/** A job whose call still waits its turn, in words (behind the host's running long calls, or another call on its Store); null once it runs. */
+export function waitWords(w: JobWait | null | undefined, t: StorageT): string | null {
+  if (!w) return null
+  return 'store' in w ? t('jobWaitStore', { store: w.store }) : t('jobWaitLane', { count: w.running })
 }

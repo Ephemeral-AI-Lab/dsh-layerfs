@@ -19,11 +19,6 @@ const P = await import(pathToFileURL(join(out, 'page.mjs')).href)
 const project = (name, over = {}) => ({ name, created: 1000, totals: null, last: null, files: null, partial: false, building: null, error: null, ...over })
 const totals = (saves, stored) => ({ saves, merges: 0, branches: 1, stored, metadata: 0, commitLogical: 0, canonical: 0 })
 
-test('the tabs follow the Store family: no Backups tab (backups are turned off)', () => {
-  assert.deepEqual(P.storeTabs('sqlite'), ['projects'])
-  assert.deepEqual(P.storeTabs('postgresql'), ['projects', 'machines'], 'Machines, where its Sandboxes run')
-})
-
 test('file parts are shares of what LayerFS reported (2.0 `stats` bytes); unknown parts are left out', () => {
   const parts = P.fileParts({ stored_bytes: 2001045, metadata_bytes: 227705, reusable_bytes: 0, file_bytes: 2228224 })
   assert.deepEqual(parts.map((p) => p.key), ['stored', 'metadata', 'free'])
@@ -150,22 +145,6 @@ test('a refused Store read: an older-format Store is outdated with LayerFS’s s
   assert.equal(P.storeUnread({ code: 'Failed', message: `Store open: ${pg}` }).message, pg)
   assert.deepEqual(P.storeUnread({ code: 'Busy', message: 'held', fix: 'layerfs store doctor s' }), { outdated: false, message: 'held', fix: 'layerfs store doctor s' })
   assert.equal(P.storeUnread(undefined), null)
-})
-
-test('Activity: a page cut short by its scan budget never reads as "no calls yet"', async () => {
-  const { storeActivityView } = await import('../src/client/storage/store-page.ts')
-  const write = (at) => ({ at, argv: ['branch', 'fork', 'tutorial/tiny-site', 'main', 'b'], outcome: 'ok' })
-  // the scan stopped before a match: there may be older ones
-  assert.deepEqual(storeActivityView([{ lines: [], next: 'c1', has_more: true, partial: true }]), { lines: [], older: 'c1', empty: 'notRecent' })
-  // the scan reached the end: the Store has none
-  assert.deepEqual(storeActivityView([{ lines: [], has_more: false }]), { lines: [], empty: 'none' })
-  // nothing read yet
-  assert.deepEqual(storeActivityView([]), { lines: [] })
-  // Show older appends; a line read twice (a refresh moved the window) shows once, newest first
-  const view = storeActivityView([{ lines: [write(30), write(20)], next: 'c1', has_more: true }, { lines: [write(20), write(10)], has_more: false }])
-  assert.deepEqual(view.lines.map((l) => l.at), [30, 20, 10])
-  assert.equal(view.older, undefined)
-  assert.equal(view.empty, undefined)
 })
 
 /** The storage locale's words, as the page's `t` says them. */

@@ -202,6 +202,26 @@ export function LockGlyph(props: GlyphProps): ReactNode {
   )
 }
 
+/** A Commit: a dot on a line (the Workspace IDE's header and status bar). */
+export function CommitGlyph(props: GlyphProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="2.6" />
+      <path d="M1.8 8h3.6M10.6 8h3.6" />
+    </Svg>
+  )
+}
+
+/** A prompt in a window: the Workspace IDE's terminal panel. */
+export function TerminalGlyph(props: GlyphProps): ReactNode {
+  return (
+    <Svg {...props}>
+      <rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.8" />
+      <path d="M4.6 6.4 6.6 8l-2 1.6M8.2 10h3" />
+    </Svg>
+  )
+}
+
 /** A disk with a link: a mount that is not entered. */
 export function MountGlyph(props: GlyphProps): ReactNode {
   return (

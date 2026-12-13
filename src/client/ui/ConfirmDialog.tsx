@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import { Button, Checkbox, Input } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Contained, DangerButton, Field, Refusal, StatusDot, type RefusalLabels } from './index.tsx'
@@ -28,6 +28,12 @@ export interface ConfirmDialogProps {
   plain?: boolean | undefined
   steps?: readonly string[] | undefined
   actionFid?: string | undefined
+  /**
+   * Its work is a host job the dialog only shows (docs/specs/progress-and-stop.md §1):
+   * while it runs, Close and ✕ stay enabled, and closing leaves the job running
+   * (every view of its subject shows it). Its refusal shows while the dialog is open.
+   */
+  closable?: boolean | undefined
   labels: ConfirmLabels
   run: (force: boolean) => Promise<unknown>
   children?: ReactNode
@@ -35,12 +41,15 @@ export interface ConfirmDialogProps {
 
 /** Shared confirmation dialog in its three forms: typed-name, plain, or red without a name. */
 export function ConfirmDialog({
-  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, labels, run, children,
+  open = true, onClose, title, body, action, name, force, plain, steps, actionFid, closable = false, labels, run, children,
 }: ConfirmDialogProps): ReactNode {
   const [typed, setTyped] = useState('')
   const [forced, setForced] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(undefined)
+  // closed while its job ran (closable): the end closes nothing and shows nothing here
+  const alive = useRef(true)
+  useEffect(() => { alive.current = true; return () => { alive.current = false } }, [])
   const on = !!force && forced
   const valid = !name || typed === name
   const hasBody = !!(body || steps?.length || name || force || children || error !== undefined)
@@ -51,11 +60,11 @@ export function ConfirmDialog({
     setError(undefined)
     try {
       await run(on)
-      onClose()
+      if (alive.current) onClose()
     } catch (e) {
-      setError(e)
+      if (alive.current) setError(e)
     } finally {
-      setBusy(false)
+      if (alive.current) setBusy(false)
     }
   }
 
@@ -63,16 +72,16 @@ export function ConfirmDialog({
     <Contained>
       <DialogFrame
         open={open}
-        onClose={() => { if (!busy) onClose() }}
+        onClose={() => { if (!busy || closable) onClose() }}
         title={title}
         closeLabel={labels.close}
-        busy={busy}
+        busy={busy && !closable}
         className={clsx(css.confirmModal, busy && css.confirmModalBusy)}
         bodyClassName={css.confirmContent}
         footer={(
           <div className={css.confirmFooter}>
-            <Button variant="outline" disabled={busy} data-modal-autofocus={!name ? '' : undefined} onClick={onClose}>
-              {labels.cancel}
+            <Button variant="outline" disabled={busy && !closable} data-modal-autofocus={!name ? '' : undefined} data-confirm-close={closable ? '' : undefined} onClick={onClose}>
+              {busy && closable ? labels.close : labels.cancel}
             </Button>
             {plain ? (
               <Button

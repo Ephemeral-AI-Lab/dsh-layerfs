@@ -3,7 +3,7 @@
  * share so they read as native DSH pages. Every visible word arrives as a
  * prop from the caller's locale `t`; nothing here owns copy.
  */
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ComponentProps, type HTMLAttributes, type MouseEvent, type ReactNode, type SyntheticEvent } from 'react'
 import clsx from 'clsx'
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconCopyOutlineRegular, IconEllipsisOutlineRegular,
@@ -11,9 +11,10 @@ import {
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { removesSomething, runnableFix, typedNameOf, type RunnableFix } from '../../shared/doctor.ts'
+import type { LayerfsApi } from '../api.ts'
+import { useHostCall, type HostCallState } from './host-call.ts'
 import { StatusDot } from './StatusDot.tsx'
 import tones from './tones.module.css'
-import { PeekSlot, type PeekSlotValue } from './Peek.tsx'
 import { useScrollFeedback } from './use-scroll-feedback.ts'
 import { unsavedOf } from './refusal-next.ts'
 import scrollCss from './scroll-feedback.module.css'
@@ -31,55 +32,18 @@ export const touchField = css.touchField
 export const touchLinks = css.touchLinks
 /** A DSH SegmentedControl whose segment tabs grow to thumb height on the touch layout. */
 export const touchSegments = css.touchSegments
-export { Peek, PeekItem, PeekItems, PeekLink, PeekFacts, PeekNote, PeekSection, PeekStats, PeekSlot, type PeekFact, type PeekStat, type PeekTone } from './Peek.tsx'
 export { ConfirmDialog, type ConfirmDialogProps, type ConfirmForce, type ConfirmLabels } from './ConfirmDialog.tsx'
 
 // ---------- page shell ----------
 
-/**
- * The page's scroll container with its centered column, and the Peek dock over
- * its right edge (Peek.tsx): hidden until a Peek inside the page opens, then an
- * overlay panel over the page.
- */
-/** The Peek's width: dragged by its left edge, kept for every page. */
-const PEEK_WIDTH = 480
-const PEEK_MIN = 360
-/** How much of the page stays in sight beside the widest Peek. */
-const PEEK_PAGE_KEPT = 160
-const PEEK_KEY = 'dsh-layerfs:peek-width'
-function readPeekWidth(): number {
-  try {
-    const n = Number(globalThis.localStorage?.getItem(PEEK_KEY))
-    return Number.isFinite(n) && n >= PEEK_MIN ? n : PEEK_WIDTH
-  } catch { return PEEK_WIDTH }
-}
-function writePeekWidth(n: number): void {
-  try { globalThis.localStorage?.setItem(PEEK_KEY, String(n)) } catch { /* private mode */ }
-}
-
+/** The page's scroll container with its centered column. */
 export function Page({ wide, children, label }: { wide?: boolean, children: ReactNode, label?: string }): ReactNode {
   const onScroll = useScrollFeedback()
-  const [dock, setDock] = useState<HTMLDivElement | null>(null)
-  const [held, setHeld] = useState(0)
-  const [width, setWidth] = useState(readPeekWidth)
-  const hold = useCallback(() => { setHeld((n) => n + 1); return () => setHeld((n) => n - 1) }, [])
-  const slot = useMemo<PeekSlotValue>(() => ({
-    el: dock,
-    hold,
-    width,
-    resize: (next, save) => {
-      const room = dock?.parentElement?.clientWidth
-      const w = Math.round(Math.max(PEEK_MIN, room ? Math.min(next, room - PEEK_PAGE_KEPT) : next))
-      setWidth(w)
-      if (save) writePeekWidth(w)
-    },
-  }), [dock, hold, width])
   return (
-    <div className={css.frame} data-peek-open={held > 0 || undefined} style={{ '--lfs-peek-width': `${width}px` } as CSSProperties}>
+    <div className={css.frame}>
       <div onScroll={onScroll} className={clsx(css.page, scrollCss.scroll, tones.lfTone)} data-wide={wide || undefined} role="region" aria-label={label}>
-        <div className={css.column}><PeekSlot.Provider value={slot}>{children}</PeekSlot.Provider></div>
+        <div className={css.column}>{children}</div>
       </div>
-      <div ref={setDock} className={clsx(css.dock, tones.lfTone)} data-peek-dock="" />
     </div>
   )
 }
@@ -228,7 +192,7 @@ export function Facts({ children, label }: { children: ReactNode, label?: string
 export type Tone = 'success' | 'neutral' | 'warning' | 'danger' | 'info'
 
 /**
- * A state as words, one look everywhere (icons/chips rule, 2026-12-11): in tables, heads and peeks a state
+ * A state as words, one look everywhere (icons/chips rule, 2026-12-11): in tables and heads a state
  * reads as a dot and a word (`dot`; `live` swaps the dot for the ongoing one). `fill` draws a filled chip,
  * kept for live activity ("1 running", a program running) and errors. With `onClick` it is a button.
  */
@@ -380,7 +344,15 @@ export interface RefusalShape {
  * host API and words. Without one a fix stays the hover tip.
  */
 export interface FixRunner {
-  run(fix: RunnableFix): Promise<unknown>
+  /** Runs one fix; `call`: the host call id to send (host-calls.ts), given only to a fix {@link callOf} draws. */
+  run(fix: RunnableFix, call?: string): Promise<unknown>
+  /** The page's host API, which follows a fix's host call ({@link callOf}). */
+  api?: LayerfsApi
+  /**
+   * A fix that runs as a host call (docs/specs/progress-and-stop.md §3B, §3C: prune, attach): its progress and Stop,
+   * drawn by the page under the button while it runs. Absent or null: the button's own busy state only.
+   */
+  callOf?(fix: RunnableFix): ((hc: HostCallState) => ReactNode) | null
   /** The button's words (`Start machine`). */
   label(fix: RunnableFix): string
   /** The second press of a fix that removes something (`delete`, `prune`). */
@@ -428,6 +400,9 @@ export function FixAction({ line, fix, runner, labels }: { line: string, fix: Ru
   const [step, setStep] = useState<'idle' | 'confirm' | 'busy' | 'done'>('idle')
   const [failed, setFailed] = useState<unknown>(null)
   const [at, setAt] = useState<number | null>(null)
+  // the step running as a host call (prune, attach): the page's progress and Stop for it; the hook needs an api, used only when the runner has one
+  const hc = useHostCall(runner.api as LayerfsApi)
+  const [drawing, setDrawing] = useState<((hc: HostCallState) => ReactNode) | null>(null)
   // the line this button's state belongs to: a different line resets it
   const [armedFor, setArmedFor] = useState(line)
   if (armedFor !== line) { setArmedFor(line); setStep('idle'); setFailed(null); setAt(null) }
@@ -444,9 +419,16 @@ export function FixAction({ line, fix, runner, labels }: { line: string, fix: Ru
     } else if (removes && step === 'idle') { setStep('confirm'); return }
     setStep('busy'); setFailed(null)
     try {
-      for (let i = 0; i < steps.length; i++) { setAt(i); await runner.run(steps[i]!) }
+      for (let i = 0; i < steps.length; i++) {
+        setAt(i)
+        const draw = runner.api ? runner.callOf?.(steps[i]!) ?? null : null
+        if (!draw) { await runner.run(steps[i]!); continue }
+        setDrawing(() => draw)
+        try { await runner.run(steps[i]!, hc.begin()) } finally { hc.end(); setDrawing(null) }
+      }
       setStep(opens ? 'idle' : 'done')
-    } catch (error) { setFailed(error); setStep('idle') } finally { setAt(null) }
+      // a step the page stopped (fixCall throws Stopped): back to idle, no refusal to show
+    } catch (error) { setFailed((error as { code?: unknown } | null)?.code === 'Stopped' ? null : error); setStep('idle') } finally { setAt(null) }
   }
   if (step === 'done') return <p className={css.refusalFix} role="status">{runner.done}</p>
   const running = step === 'busy' && at !== null && steps.length > 1
@@ -458,6 +440,7 @@ export function FixAction({ line, fix, runner, labels }: { line: string, fix: Ru
         aria-busy={step === 'busy' || undefined} onClick={guard((e) => { e.stopPropagation(); void press() })}>
         {words}
       </Button>
+      {step === 'busy' && drawing ? drawing(hc) : null}
       {failed != null && <Refusal error={failed} labels={labels} compact noFix />}
     </div>
   )

@@ -333,28 +333,6 @@ button.crumb[aria-expanded='true'],
 .jobsTrack {
   flex: none;
   width: 48px;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-border-l2);
-}
-
-/* spans the track and slides in from the left (--lfs-fill, 0 to 1): a transform,
-   so live progress never reflows; the track clips it */
-.jobsFill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-state-business-primary);
-  transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
-  transition: transform 300ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .jobsFill {
-    transition: none;
-  }
 }
 
 @media (max-width: 900px) {
@@ -898,5 +876,39 @@ button.crumb[aria-expanded='true'],
     order: 1;
     flex: 1 0 100%;
     margin-inline: 0;
+  }
+}
+
+/* one running job: its chip and its Stop side by side */
+.jobsPair {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* a job that counts no bytes (an import): a band sweeps the track */
+.jobsTrack[data-busy] {
+  position: relative;
+}
+
+.jobsTrack[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  border-radius: var(--lf-radius-pill); corner-shape: round;
+  background: var(--dsw-alias-state-business-primary);
+  animation: lfsNavSweep 1.4s ease-in-out infinite;
+}
+
+@keyframes lfsNavSweep {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(250%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jobsTrack[data-busy]::after {
+    animation: none;
+    opacity: 0.4;
   }
 }

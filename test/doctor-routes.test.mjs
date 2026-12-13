@@ -117,12 +117,12 @@ test('Check runs the doctor long and full, with progress: each finished node is 
   await f.doctor('project', 'local/shop')
   assert.deepEqual(f.spawns('workspace', 'doctor'), [['workspace', 'doctor', '--json', '--detail', '--progress', '--', 'host:shop']])
   assert.deepEqual(f.spawns('project', 'doctor'), [['project', 'doctor', '--json', '--detail', '--progress', '--', 'local/shop']])
-  // backups are turned off: a bucket has no doctor here, and asking for one is refused as backups are
+  // a bucket has no doctor on the Doctor page: Home › Buckets checks it (a listing), and asking here is refused
   assert.equal(R.doc.doctorArgv('bucket', 'r2'), null)
   const off = await refusal(f.start('bucket', 'r2'))
   assert.equal(off.code, 'Unsupported')
   assert.equal(off.status, 410)
-  assert.match(off.message, /turned off/)
+  assert.match(off.message, /Home › Buckets/)
   assert.deepEqual(f.spawns('backup', 'doctor'), [])
 })
 

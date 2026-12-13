@@ -125,6 +125,105 @@
   white-space: nowrap;
 }
 
+/* several Add projects: one panel, a line each (InitList) */
+.initList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--lf-radius-control);
+  background: var(--dsw-alias-bg-module-platform);
+}
+
+.initListHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 28px;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.initListTitle {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.initRows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.initRow {
+  display: grid;
+  grid-template-columns: minmax(96px, 1.2fr) minmax(0, 2fr) 120px 48px 22px;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 12px;
+  line-height: 16px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.initRow[data-state='failed'] .initRowStatus {
+  color: var(--lf-tone-danger-fg);
+}
+
+.initRow > :last-child {
+  justify-self: end;
+}
+
+.initRowName {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.initRowStore {
+  overflow: hidden;
+  font-weight: 400;
+  color: var(--dsw-alias-label-tertiary);
+  text-overflow: ellipsis;
+}
+
+.initRowStatus {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.initRowBar {
+  display: block;
+  min-width: 0;
+}
+
+.initRow .jobPct {
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .initRow {
+    grid-template-columns: minmax(0, 1fr) 64px 40px 22px;
+  }
+
+  .initRowStatus {
+    display: none;
+  }
+}
+
 .job[data-state='failed'] {
   background: var(--lf-tone-danger-bg);
 }
@@ -186,36 +285,6 @@
 
 .jobCompactMeta > span:last-child {
   flex: none;
-}
-
-.jobBar,
-.bar {
-  position: relative;
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-border-l2);
-}
-
-/* spans the track and slides in from the left (--lfs-fill, 0 to 1): a transform,
-   so live progress never reflows; the track clips it */
-.jobFill,
-.barFill {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: var(--lf-radius-pill); corner-shape: round;
-  background: var(--dsw-alias-state-business-primary);
-  transform: translateX(calc((var(--lfs-fill, 0) - 1) * 100%));
-  transition: transform 300ms ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .jobFill,
-  .barFill {
-    transition: none;
-  }
 }
 
 .jobError {
@@ -317,11 +386,6 @@
   text-align: right !important;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.table .bar {
-  width: 100%;
-  max-width: 220px;
 }
 
 @media (max-width: 760px) {
@@ -1486,6 +1550,7 @@
 .placeFailed { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px 8px 36px; }
 .placeFailedWhy { margin: 0; font-size: 12px; line-height: 16px; color: var(--lf-tone-danger-fg); overflow-wrap: anywhere; }
 .placeFailedActions { display: inline-flex; gap: 8px; }
+.placeCreating { padding: 4px 12px 8px 36px; }
 .placeMount:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: -2px; }
 
 /* A Store page's sections (StoreSummary.tsx): facts strip, projects table, Machine and Activity */
@@ -1496,25 +1561,22 @@
 .ssValue { display: inline-flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .ssSub { font-size: 12px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere; }
 .ssCheck { margin-top: 4px; }
-.ssBar { display: flex; gap: 4px; height: 4px; border-radius: var(--lf-radius-pill); corner-shape: round; overflow: hidden; }
-.ssBar > i { display: block; min-width: 2px; background: var(--lf-tone-info-dot); }
-.ssBar > i[data-part='metadata'] { opacity: .55; }
-.ssBar > i[data-part='free'] { opacity: .2; }
 .ssSection { margin-bottom: 24px; }
 .ssSectionTitle { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
 .ssCount { font-size: 12px; font-weight: 400; color: var(--dsw-alias-label-secondary); }
 .spTable { min-width: 0; }
-.spHead, .spRow { display: grid; grid-template-columns: 1.4fr 2fr 1.2fr .8fr 32px; align-items: center; gap: 12px 32px; padding: 12px 24px; }
+.spHead, .spRow { display: grid; grid-template-columns: 1.4fr 1.6fr .6fr 1.2fr .8fr 32px; align-items: center; gap: 12px 24px; padding: 8px 0; }
 /* nothing of this Store is open anywhere: no Open in column (a column of blanks says nothing) */
-.spTable[data-open='none'] .spHead, .spTable[data-open='none'] .spRow { grid-template-columns: 2fr 1.2fr .8fr 32px; }
-.spHead { margin-bottom: 8px; border-bottom: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.spTable[data-open='none'] .spHead, .spTable[data-open='none'] .spRow { grid-template-columns: 2fr .6fr 1.2fr .8fr 32px; }
+.spHead { border-bottom: 0.5px solid var(--dsw-alias-border-l2); font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .spMark { display: inline-flex; flex: none; }
 .spIdent { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.spRow { box-sizing: border-box; min-height: var(--lfs-list-row-height); border-radius: var(--lf-radius-field); font-size: 14px; }
+.spRow { box-sizing: border-box; min-height: 48px; border-top: 0.5px solid var(--dsw-alias-border-l2); font-size: 14px; }
+.spHead + .spRow { border-top: 0; }
 /* a row's ›, × show on hover or focus (always on touch) */
 .spGo { opacity: 0; }
-:is(.spRow, .smMachine, .stRow):focus-within .spGo { opacity: 1; }
-@media (hover: hover) { :is(.spRow, .smMachine, .stRow):hover .spGo { opacity: 1; } }
+.spRow:focus-within .spGo { opacity: 1; }
+@media (hover: hover) { .spRow:hover .spGo { opacity: 1; } }
 @media (hover: none) { .spGo { opacity: 1; } }
 .spName { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .spGo { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border: 0; background: none; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-control); }
@@ -1559,8 +1621,8 @@
 @media (hover: hover) { .mvCard:not(:disabled):hover { background: var(--dsw-alias-interactive-bg-hover); } }
 
 /* Store page in the machine page's shape (StorePage.tsx, 2026-12-11): a compact head, counted tabs, one panel */
-.stPage { display: flex; flex-direction: column; gap: 0; min-width: 0; }
-.stHead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'tile ident actions' 'tile facts facts'; align-items: start; column-gap: 16px; row-gap: 8px; padding: 24px 0 4px; }
+.stPage { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.stHead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'tile ident actions'; align-items: center; column-gap: 16px; row-gap: 8px; padding: 24px 0 4px; }
 .stTile { grid-area: tile; align-self: start; display: inline-flex; align-items: center; justify-content: center; width: 56px; height: 56px; box-sizing: border-box; border: 0.5px solid var(--lf-tone-info-border); border-radius: var(--lf-radius-card); background: var(--lf-tone-info-bg); color: var(--lf-tone-info-fg); }
 .stTile[data-tone='danger'] { border-color: var(--lf-tone-danger-border); background: var(--lf-tone-danger-bg); color: var(--lf-tone-danger-fg); }
 .stIdent { grid-area: ident; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -1570,15 +1632,6 @@
 .stNameLine .stState { font-size: 14px; }
 .stSub { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; font-size: 14px; line-height: 20px; color: var(--dsw-alias-label-secondary); }
 .stActions { grid-area: actions; align-self: start; display: flex; align-items: center; gap: 8px; }
-.stMetrics { grid-area: facts; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; font-size: 14px; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
-.stMetric { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
-.stLabel { color: var(--dsw-alias-label-primary); }
-.stMetric .ssBar { width: 48px; }
-.stCheck { padding: 0; border: 0; background: none; font: inherit; color: var(--dsw-alias-state-business-primary); cursor: pointer; border-radius: var(--lf-radius-token); }
-.stCheck:focus-visible, .stTabLink:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
-.stTabs { margin-top: 24px; }
-/* unframed (design spec 2026-12-11): the tab's rows sit on the page */
-.stPanel { margin-top: 24px; }
 .spNum { font-variant-numeric: tabular-nums; }
 .spNum { white-space: nowrap; }
 /* a phone: the name and its Size on one line, where it is open and its last change under them (the columns'
@@ -1587,37 +1640,15 @@
   .spHead { display: none; }
   .spRow, .spTable[data-open='none'] .spRow { grid-template-columns: minmax(0, 1fr) auto 28px; gap: 4px 12px; padding: 12px 8px; }
   .spRow > .spOpen, .spRow > .spLast { grid-column: 1 / -1; order: 1; padding-left: 32px; }
+  .spRow > [data-col='branches'] { display: none; }
   .spOpen:empty { display: none; }
 }
 .stEmpty { display: flex; align-items: center; gap: 12px; margin: 0; padding: 24px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
-.stMore { padding: 12px 24px; }
-.stList { margin: 0; padding: 0; list-style: none; }
-.stRow { display: flex; align-items: center; gap: 12px; padding: 12px 24px; font-size: 14px; }
-.stRowMain { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
-.stChips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
-.stTabLink { padding: 0; border: 0; background: none; font: inherit; font-size: 14px; color: var(--dsw-alias-label-secondary); cursor: pointer; border-radius: var(--lf-radius-token); }
-@media (hover: hover) { .stCheck:hover, .stTabLink:hover { text-decoration: underline; } .spRow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
-@media (max-width: 760px) { .stHead { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tile ident' 'tile facts' 'actions actions'; } }
+@media (hover: hover) { .spRow:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+@media (max-width: 760px) { .stHead { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'tile ident' 'actions actions'; } }
 
-/* Store page Machines tab (StoreMachines.tsx): each machine, then the Sandboxes using the Store there */
-.stPanelHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 24px; }
-.smGroup + .smGroup { margin-top: 16px; }
-.smMachine { display: flex; align-items: center; gap: 12px; padding: 12px 24px; font-size: 14px; font-weight: 500; }
-/* why Detach waits: a line of its own under the machine when the row has no room, never squeezing its name */
-.smBlocked { flex: 1 1 200px; min-width: 0; text-align: right; }
-@media (max-width: 640px) {
-  .smMachine { flex-wrap: wrap; padding: 12px 8px; }
-  .smMachine > .stRowMain { flex: 1 1 160px; }
-  .smBlocked { flex-basis: 100%; padding-left: 32px; text-align: left; }
-}
-.smMark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 20px; color: var(--dsw-alias-label-secondary); }
-.smSandbox { padding-left: 56px; }
-.smNone { margin: 0; padding: 0 24px 16px 56px; font-size: 14px; color: var(--dsw-alias-label-tertiary); }
-.stTabLink { display: inline-flex; align-items: center; gap: 4px; }
-.stTabLink:disabled { cursor: default; opacity: .5; }
-
-/* Store page Usage tab (StoreSummary.tsx StoreUsage): the Size and its parts, then the packed data by what wrote it */
-.suPanel { display: flex; flex-direction: column; gap: 24px; padding: 20px; }
+/* the Usage card's Details (StoreSummary.tsx StoreUsage): the Size and its parts, then the packed data by what wrote it */
+.suPanel { display: flex; flex-direction: column; gap: 24px; }
 .suSection { display: flex; flex-direction: column; gap: 12px; }
 .suHead { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
 .suHead h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--dsw-alias-label-primary); }
@@ -1626,7 +1657,7 @@
 .suBar > i, .suLegend i { display: block; min-width: 2px; background: var(--lf-tone-info-dot); }
 .suBar > i[data-part='metadata'], .suLegend [data-part='metadata'] i { opacity: .55; }
 .suBar > i[data-part='free'], .suLegend [data-part='free'] i { opacity: .2; }
-.suBar > i[data-part='wal'], .ssBar > i[data-part='wal'], .suLegend [data-part='wal'] i { background: var(--dsw-alias-label-tertiary); opacity: .4; }
+.suBar > i[data-part='wal'], .suLegend [data-part='wal'] i { background: var(--dsw-alias-label-tertiary); opacity: .4; }
 .suLegend { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-secondary); }
 .suLegend li { display: inline-flex; align-items: center; gap: 8px; }
 .suLegend i { width: 8px; height: 8px; border-radius: 50%; corner-shape: round; }

@@ -1,129 +1,140 @@
-<!-- source: 538ea4bb9300 -->
+<!-- source: 112ad7f0a554 -->
 # Store
 
-> **位置：** `LayerFS › 主页 › Store › <store>` · **打开方式：** 主页 › Store 或某台机器的 Store 标签页上的 Store 名称、Store 行的 ⋯ › **打开**（Open）*store*、它的 预览里的 **打开**、导航栏的层级切换器、跳转到、项目页上的 Store 链接 · **源码：** 见文末
+> **位置：** `LayerFS › 主页 › Store › <store>` · **打开方式：** 主页 › Store 或某台机器的 Store 标签页上的 Store 名称、主页 › Store 上的 Store 行（或它的 ⋯ › **打开**（Open）*store*）、导航栏的层级切换器、跳转到、项目页上的 Store 链接 · **源码：** 见文末
 
 Store 是存放项目的数据库：某台机器上的一个 SQLite 文件，或者某台服务器上的一个 PostgreSQL
-数据库。它的页面和机器页布局相同：一个紧凑的头部（它是什么、在哪里、有多大、是否健康，以及
-**添加项目**（Add project）· ⋯），下面是四个标签页：**项目**（Projects）、**用量**（Usage）、
-**机器**（Machine；PostgreSQL 为 **机器**（Machines））和 **活动**（Activity）。所有针对整个 Store 的操作
-（迁移、拉回、压缩、移除；检查、编辑连接、挂接机器、断开连接）都在 ⋯ 菜单里。SQLite 和 PostgreSQL
-Store 共用这个页面；两者的差别列在 [PostgreSQL](#postgresql) 一节。
+数据库。它的页面是没有标签页的单页：一个紧凑的头部（它是什么，**添加项目**（Add project）· ⋯），
+四个数字，然后是并排的两张卡片（**所在位置**（Where it lives）或 **运行位置**（Where it runs），以及
+**用量**（Usage）），最后是 **项目**（Projects）卡片。所有针对整个 Store 的操作（迁移、拉回、压缩、移除；
+检查、编辑连接、挂接机器、断开连接）也都在 ⋯ 菜单里。SQLite 和 PostgreSQL Store 共用这个页面；
+区别列在 [PostgreSQL](#postgresql) 下。
 
 ![ux-fix 的 Store 页（带编号）](../img/store-overview.png)
 
 | # | 组件 | 说明 |
 |---|---|---|
 | 1 | 导航栏 | [组件 › 导航栏](components.md#nav-bar)：`主页 › Store › ux-fix`；最后一级的切换器列出所有 Store |
-| 2 | 名称和状态 | Store 的图标、名称、状态标签（**就绪**（Ready）、**忙碌**（Busy）、**受阻**（Blocked）、**损坏**（Broken）、**未知**（Unknown）、**机器已停止**（Machine stopped）），以及就绪的 Store 格式不是最新时的格式提示 |
-| 3 | 位置 | **SQLite on** *机器*（点机器打开它的页面）或 **PostgreSQL ·** *user@host:port/database*；有 Workspace 挂载它的项目时，后面是 **n 个 Workspace 已打开**（n Workspaces open） |
-| 4 | 概况 | **大小**（Size）、**磁盘**（Disk）、**历史**（History）、**健康状况**（Health），附 **检查完整性**（Check integrity） |
-| 5 | **添加项目**（Add project） | 打开[向 *store* 添加项目](#modals-opened-here) |
+| 2 | 名称与状态 | Store 的图块、名称、状态标记（**就绪**、**忙碌**、**受阻**、**损坏**、**未知**、**机器已停止**），以及就绪 Store 的格式不是最新时的格式信号 |
+| 3 | 类型 | **SQLite 位于** *machine*（点机器打开它的页面）或 **PostgreSQL**；有 Workspace 挂载它的项目时还有 **n 个 Workspace 已打开** |
+| 4 | 数字 | **大小**（Size）、**项目**（Projects）、**分支**（Branches）、**健康**（Health）及 **检查完整性**（Check integrity） |
+| 5 | **添加项目** | 打开 [向 *store* 添加项目](#modals-opened-here) |
 | 6 | ⋯ | [Store 菜单](#store-menu) |
-| 7 | 标签页 | **项目**（Projects）*n* · **用量**（Usage）· **机器**（Machine；**机器**（Machines）*n*）· **活动**（Activity）；页面按 Store 记住你选的标签页 |
-| 8 | 面板 | 当前选中的标签页；这里是项目 |
+| 7 | **所在位置** | 它的文件所在的机器；**拉回本机**（Pull to this computer）和 **移动到…**（Move to…） |
+| 8 | **用量** | Store 里装了什么，按项目分 |
+| 9 | **备份** | SQLite：存储桶里的每份副本是一对 Store ⇄ 副本，带它的那一个操作 |
+| 10 | **项目** | 所有项目，最大的在前 |
 
 ## 布局
 
-头部下面有两条按需出现的横栏：Store 需要你处理时的提示（状态词、原因，以及能解决问题的那一个操作），
-以及迁移、拉回、压缩或升级正在进行（或刚结束）时的[任务卡片](components.md#job-card)。再往下是标签栏
-（在活动标签页上，末尾有 **在日志中查看全部**（All in Logs））和当前的面板。
+头部下方有两条可选的横幅：Store 需要你处理时的提示（状态词、原因，以及修复它的那一个操作），以及迁移、
+拉回、压缩或升级正在运行（或刚结束）时的 [任务卡片](components.md#job-card)。再往下：四个数字，两张
+等高的卡片（并排；窄窗格里上下排列，数字也变成两行两列），然后是横跨页面的项目卡片。
 
-![头部](../img/store-details.png)
-
-页面会在每次 `storage` 事件和每次操作之后读取存储视图（`GET /api/storage`：`project list`、`store list`，
-以及每个 PostgreSQL Store 的 `store get`），并读取 Store 的数据（`GET /api/stores/<store>/stats`：
+页面在每次 `storage` 事件和每个操作之后读取 Storage 视图（`GET /api/storage`：`project list`、`store list`，
+以及每个 PostgreSQL Store 的 `store get`），读取 Store 的数字（`GET /api/stores/<store>/stats`：
 `store get --with stats`）和它的项目（`GET /api/stores/<store>/projects`：`project list`、`project stats`、
-`branch get`）。这些读取会在 `storage`、`storage-job` 和 Workspace 事件时重新进行，合并为每 2 秒最多一次；
-有提交、分支或导入落到这个 Store 时也会重新读取。某个项目的数据还在统计时，项目列表每 2 秒重新请求一次。
+`branch get`）。它们会在 `storage`、`storage-job` 和 Workspace 事件时重新读取（合并为每 2 秒一次），
+以及有 Commit、Branch 或导入落到这个 Store 时。某个项目的数字还在统计时，每 2 秒再请求一次项目。
 
-## 头部与提示
+## 头部、数字与提示
 
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+| 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 名称和状态 | 图标块（损坏时为红色）、名称、状态标签；格式较旧的就绪 Store 显示 **格式过旧**（Outdated），提示为“格式 2 · 最新为 3”，并附 **升级**（Upgrade） | **升级** → [升级 *store*？](#modals-opened-here) | `store list` (读取)、`store get --with format` | 忙碌时标签会闪烁 |
-| 位置 | **SQLite on** *机器*（链接），或 **PostgreSQL ·** 地址（悬停显示完整目标）；**1 个 Workspace 已打开** / **n 个 Workspace 已打开** | 点机器 → 它的页面 | `store list`、`sandbox list` (读取) | — |
-| **大小**（Size） | Store 的大小（数据库文件加预写日志；PostgreSQL Store 为它的 schema），附一条表示各部分的小横条；悬停显示各部分及其大小 | — | `store get --with stats` (读取) | Store 拒绝时显示 **未读取**（Not read） |
-| **磁盘**（Disk） | Store 所在机器上 **剩余 *大小*** | — | `machine list` (读取，实时数据) | 只用于机器上的 SQLite |
-| **历史**（History） | ***n* 次提交 · *n* 个项目 · *n* 个分支** | — | `project stats`、`branch get` (读取) | 账本读完之前不显示提交数 |
-| **健康状况**（Health） | **格式** *n* **（最新）**（或较旧/较新），然后是 **检查完整性**（Check integrity） | **检查完整性** → 运行这个 Store 的诊断，结果显示在[诊断栏](health.md#doctor-bar)里 | `store doctor --detail --full --progress -- <store>` | — |
-| **添加项目**（Add project） | | 按下 → [向 *store* 添加项目](#modals-opened-here) | `project init` | Store 未就绪或有任务运行时不可用，悬停显示原因 |
-| **检查连接**（Check connection，PostgreSQL） | | 按下 → **检查中**，然后短暂显示 **已检查**；结果显示在机器标签页和主页上 | `store doctor`，然后 `store get` | — |
-| ⋯ | [Store 菜单](#store-menu) | 见下文 | 各行不同 | Store 未就绪时各行禁用 |
-| 待处理提示 | 状态词，下面是原因（**已损坏 · …**（Broken · …）、**等待 docker**（Waiting on docker）、**docker 已停止。**（docker is stopped.）、**已阻塞 · docker 已损坏**（Blocked · docker broken））；悬停显示 LayerFS 的原句 | 旁边唯一的操作：**启动 docker**（Start docker，机器已停止时）、Store 的[修复按钮](components.md#fix-buttons)、**修复 docker**（Repair docker，打开损坏的机器），或 **编辑连接**（Edit connection，损坏的 PostgreSQL Store 没有指定修复时） | `machine start`，或修复本身的调用 | Store 就绪且机器在运行时隐藏 |
-| 任务卡片 | 这个 Store 上正在运行或刚结束的任务 | [组件 › 任务卡片](components.md#job-card)：**重试**（Retry；迁移的推送失败时为 **重试推送**（Retry push））、**关闭**（Dismiss）、**打开**（Open）*Sandbox*；升级会显示它的步骤，提交之前可以 **取消**（Cancel） | 见任务卡片 | 成功后保留一分钟，失败后保留到你关闭为止 |
-| 其他客户端的操作 | **另一个客户端正在此 Store 上运行** *op*（Another client runs *op* on this Store） | — | `store list` (读取：其 `op`) | 只在另一个进程占用这个 Store 时出现 |
+| 名称与状态 | 图块（损坏时为红色）、名称、状态标记；格式较旧的就绪 Store 显示 **过时**（Outdated），提示为 "Format 2 · latest 3"，并有 **升级**（Upgrade） | **升级** → [升级 *store*？](#modals-opened-here) | `store list`（读）、`store get --with format` | 忙碌时标记闪动 |
+| 类型 | **SQLite 位于** *machine*（链接），或 **PostgreSQL**；**1 个 Workspace 已打开** / **n 个 Workspace 已打开** | 机器 → 它的页面 | `store list`、`sandbox list`（读） | — |
+| **添加项目** | | 按下 → [向 *store* 添加项目](#modals-opened-here) | `project init` | Store 未就绪或有任务运行时不可用，悬停显示原因 |
+| ⋯ | [Store 菜单](#store-menu) | 见下文 | 每行各自的调用 | Store 未就绪时各行不可用 |
+| **大小** | Store 的大小（文件及其预写日志；PostgreSQL Store 为它的 schema） | — | `store get --with stats`（读） | Store 拒绝时显示 **未读取** |
+| **项目** | 它有多少个项目 | — | `store list`（读） | — |
+| **分支** | 它所有项目的全部 Branch（仍在统计时带 **+**） | — | `branch get`（读） | 未统计时显示 **—**，绝不显示 0 |
+| **健康** | **格式** *n* **（最新）**（或更旧/更新），然后是 **检查完整性** | **检查完整性** → 运行 Store 的诊断；结果显示在 [诊断栏](health.md#doctor-bar) | `store doctor --detail --full --progress -- <store>` | — |
+| 需要处理的提示 | 状态词及其下方的原因（**损坏 · …**、**等待 docker**、**docker 已停止。**、**受阻 · docker 损坏**）；LayerFS 的原句在悬停提示里 | 旁边的那一个操作：**启动 docker**（机器已停止）、Store 的 [修复按钮](components.md#fix-buttons)、**修复 docker**（打开损坏的机器），或 **编辑连接**（没有指定修复的损坏 PostgreSQL Store） | `machine start`，或修复自己的调用 | Store 就绪且其机器在运行时隐藏 |
+| 任务卡片 | 这个 Store 上正在运行或刚结束的任务 | [组件 › 任务卡片](components.md#job-card)：**重试**（迁移的推送失败时为 **重试推送**）、**关闭**、**打开** *Sandbox*；升级显示其步骤，提交前可 **取消** | 见任务卡片 | 成功后显示一分钟，失败后显示到关闭为止 |
+| 其他客户端的操作 | **另一个客户端正在此 Store 上运行** *op* | — | `store list`（读：它的 `op`） | 仅当其他进程占用 Store 时 |
 
-## 项目
+## 所在位置
 
-![项目](../img/store-projects.png)
+![所在位置](../img/store-where.png)
 
-Store 里的所有项目，每个一行。
+SQLite Store 所在的那一台机器：它的文件在那里，它的 Sandbox 也在那里。
 
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|---|
-| 1 | **名称**（Name） | 项目；悬停显示它的分支数 | 点名称或行尾的箭头（悬停时出现）→ [项目页](project.md) | `project list` (读取) | — |
-| 2 | **打开位置**（Open in） | **Workspace** *ws* **in** *sandbox*（还有更多时加 **+n**），绿色 | 点击 → 那个 Sandbox 的页面 | `sandbox list` (读取，`GET /api/machines`) | 只在有项目被挂载时显示这一列 |
-| | **最近更改**（Last change） | ***时间* 更改**（Changed *when*），或 **创建于** *时间*（Created *when*） | — | `project stats` (读取) | 读到之前显示 **—** |
-| | **大小**（Size） | main 上文件的原始大小（还没统计完时加 **+**） | — | `project stats` (读取) | — |
-| | 空状态 | **还没有项目**（No projects yet） | 头部的 **添加项目** | — | — |
+| 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| 机器行 | 状态点、图标、名称、***size* 可用** · ***n* 个 Sandbox**（使用这个 Store 的），⋯（**打开机器**、**新建 Sandbox**） | 名称 → 机器页；**新建 Sandbox** → 在那台机器上 [新建 Sandbox](sandbox.md) | `machine list`、`sandbox list`（读）、`sandbox create` | 机器的实时视图未读取时 **新建 Sandbox** 不可用 |
+| **拉回本机** | Store 在另一台机器上时 | 按下 → [把 *store* 拉回本机？](#modals-opened-here) | `store move <s> macos-host`（作为任务） | Store 未就绪或有任务运行时不可用，并说明原因 |
+| **移动到…** | | 按下 → [把 *store* 移到另一台机器](#modals-opened-here) | `store move` | 同上 |
 
 ## 用量
 
 ![用量](../img/store-usage.png)
 
-Store 里装了什么、是谁写进去的，来自一次 `store get --with stats` 的回答和各项目的账本。
+Store 里装了什么，来自一次 `store get --with stats` 的回答和各项目的账本。
 
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+| 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| **大小**（Size） | Store 的大小、一条横条和各部分的图例：**内容**（Content）、**元数据**（Metadata）、**空闲页**（Free pages）、**预写日志**（Write-ahead log）（LayerFS 没有报告的部分不显示）；各部分加起来就是总大小 | — | `store get --with stats` (读取) | Store 拒绝时显示 **未读取**（Not read） |
-| **打包数据**（Packed data） | 打包后的字节数，然后是每个项目的 ***项目* 的保存**（*project*’s saves，从大到小），以及 **Init 导入和发布**（Init imports and publications，没有被任何保存计入的打包数据） | — | `store get --with stats`、`project stats` (读取) | 有项目还在统计时显示 **…** |
+| 条形与图例 | Store 里装了什么，各部分相加等于它的大小：最大的三个项目的保存（***project* 的保存**，各自的颜色）、**其余 *n* 个项目的保存**、**Init 导入和发布**（不计入任何保存的打包数据），然后是灰色的 **元数据和空闲页**。项目的文件大小在项目卡片里，不在这里 | — | `store get --with stats`、`project stats`（读） | Store 拒绝时显示 **未读取** |
+| 组成部分 | **内容**、**元数据**、**空闲页**、**预写日志** 及其大小（LayerFS 没有报告的部分不显示） | — | `store get --with stats`（读） | — |
+| **详情** | | 按下 → 卡片显示完整明细：**大小** 条形及其组成部分的图例，然后是 **打包数据**：每个项目的 ***project* 的保存**（从大到小）以及 **初始化导入与发布**；**收起** 折叠 | — | 某个项目还在统计时显示 **…** |
 
-## 机器（Machines）
+## 项目
 
-![ux-fix 的机器标签页](../img/store-machine-tab.png)
+![项目](../img/store-projects.png)
 
-Store 的 Sandbox 在哪里运行：SQLite Store 的那一台机器，或者挂接到 PostgreSQL Store 的每台机器，
-每台机器下面列出在那里使用这个 Store 的 Sandbox。
+Store 里的每个项目一行，最大的在前。先显示 8 个，然后是 **显示全部 *n* 个**；超过 8 个时，卡片头部
+有 **筛选项目** 输入框（没有匹配时显示 **没有匹配的项目**）。
 
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+| # | 组件 | 显示内容 | 交互 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|---|
-| 1 | 机器行 | 图标、名称、*平台* · *状态* · **剩余 *大小***；PostgreSQL Store 上，机器无法访问数据库时显示它的[状态标签](#status-labels) | 名称 → 机器页；标签对应的操作（**编辑连接…**（Edit connection…）、**启动**（Start）、**更新…**（Update…）） | `machine list` (读取)、上一次 `store doctor` | — |
-| 2 | **新建 Sandbox**（New Sandbox） | | 按下 → 在那台机器上[新建 Sandbox](sandbox.md)；新的 Sandbox 立即出现在机器下面（**正在创建**（Creating）· **尚无此 Store 的 Workspace**（no Workspace of this Store yet）），直到这个 Store 的某个 Workspace 让它成为 Store 的 Sandbox | `sandbox create` | 机器的实时视图还没读到时不可用 |
-| 3 | Sandbox 行 | 名称、*状态* · ***n* 个 Workspace**、每个 Workspace 一个标签（名称 · 分支）、⋯（**在 Workspaces 中打开**（Open in Workspaces）、**删除 Sandbox…**（Delete Sandbox…））、箭头 | 名称或箭头 → 那台机器的 Workspaces，并选中这个 Sandbox；**删除 Sandbox…** → Sandbox 删除对话框（先提交或丢弃它的 Workspace 中的改动） | `sandbox list` (读取)、`sandbox remove` ↻ | **这里没有使用此 Store 的 Sandbox**（No Sandbox uses this Store here） |
-| | **解除挂接**（Detach，PostgreSQL） | | 按下 → 确认 → 解除这台机器的挂接 | `store detach` | 这个 Store 的 Sandbox 还在那里时，这一行改为说明原因：**此 Store 有 1 个 Sandbox 在** *机器* **上：删除它后才能解除挂接**（A Sandbox of this Store is on *machine*: delete it to detach the machine） |
-| | **运行于**（Runs on）· **挂接机器**（Attach machine，PostgreSQL） | | 按下 → [挂接机器](#modals-opened-here) | `store attach` | 一台都没有挂接时：**还没有机器，挂接一台即可运行 Sandbox。**（No machines yet. Attach one to run Sandboxes.） |
+| 1 | **名称** | 项目 | 名称或行的箭头（悬停时）→ [项目页](project.md) | `project list`（读） | — |
+| | **打开于** | **Workspace** *ws* **于** *sandbox*（更多时为 **+n**），绿色 | 点击 → 那个 Sandbox 的页面 | `sandbox list`（读，`GET /api/machines`） | 只有某个项目被挂载时才显示这一列 |
+| | **分支** | 它的 Branch 数 | — | `branch get`（读） | 读取前显示 **—** |
+| | **最近更改** | **更改于** *when*，或 **创建于** *when* | — | `project stats`（读） | 读取前显示 **—** |
+| | **大小** | main 上文件的原始大小（未统计完时带 **+**） | — | `project stats`（读） | — |
+| | 空 | **还没有项目** | 头部的 **添加项目** | — | — |
 
-## 活动
+写入 Store 的调用在 [日志](logs.md) 页上：按 Store 的项目筛选即可。
 
-![活动标签页](../img/store-activity.png)
+## 备份
 
-最近写过这个 Store 各个项目的调用（每次 20 条），来自 LayerFS 的调用日志，用平实的话写出：操作（结果不是
-成功时附上结果）、谁发起的、什么时候。主机先列出这个 Store 的项目，再逐个读取它们的调用，最新的在前，
-所以其他 Store 的调用不会把它们挤掉。**在日志中查看全部**（All in Logs）打开按这个 Store 筛选的
-[日志](logs.md)页。
+![hh 的备份](../img/store-backups.png)
 
-| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|
-| 调用行 | *操作*（**· 被拒绝** …）、调用者、*时间* | — | `logs.list`（`project list`，然后对 `<store>/` 的每个项目执行 `home log --project`；只看写入） | 读到日志末尾时显示 **此 Store 还没有调用**（No calls on this Store yet）；先停下时显示 **最近的调用中没有改动**（No changes among the latest calls），附 **显示更早的**（Show older） |
-| **显示更早的**（Show older） | 在各行之后，更早的调用里可能还有时出现 | 按下 → 再读 20 条，加在下面 | `logs.list` 从上次的游标接着读（`home log --project --cursor`，读取） | 读取失败时显示 **未读取**（Not read） |
-| **在日志中查看全部**（All in Logs） | 在标签栏末尾 | 按下 → 日志，按 `<store>/` 筛选 | — | — |
+SQLite Store 在存储桶（[主页 › 存储桶](home.md#buckets)）里的副本，每份一行。一行是一对：Store、箭头、副本。箭头从较新的一边指出，这一行只给出让两边一致的那一个操作。PostgreSQL Store 没有这张卡片（请用 PostgreSQL 自己的工具备份）。
+
+| 一对 | 含义 | 按钮 | LayerFS 调用 |
+|---|---|---|---|
+| Store **=** 副本（绿） | 副本与 Store 一致 | 无；⋯ › **立即备份** | `backup create` |
+| Store **→** 副本（蓝） | 副本之后 Store 有改动 | **备份** | `backup create <store> <bucket> --file <file>`（作业） |
+| 副本 **→** Store（琥珀） | 副本比 Store 新 | **恢复** → **恢复 *store*？** → Store 变为该副本 | `backup restore <bucket> <file> <store>`（作业） |
+| Store **⇄** 副本（红） | 上次备份后两边都有改动 | **两者都保留…** → 备份到新文件（旧副本保留），或把副本恢复为新的 Store（Store 保留）：[两者都保留](bucket.md#modals-opened-here) | `backup create … --file <new>` 或 `backup restore … <new store>` |
+| Store **→** 空框 | 存储桶里的副本不见了 | **备份…** → 新文件名（LayerFS 不会覆盖已消失的副本） | `backup create … --file <new>` |
+| Store **- - -** 副本（灰） | 尚未检查，或存储桶无法列出 | **检查** | `backup list --bucket --detail` |
+
+| # | 组件 | 显示什么 | 交互 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|---|
+| 1 | **备份到…** | 卡片标题行（也在 ⋯ 菜单里） | [备份 *store*](#modals-opened-here)；还没有存储桶时，先连接一个再备份 | `backup create` | Store 未就绪或有作业运行时不可用，提示里是原因 |
+| 2 | 行 | 存储桶标志和名称、这一对（提示里是含义）、文件、副本时间、按钮、⋯ | — | Store 的 `backups` 关联（`store list --detail`）；卡片第一次显示时，每个关联的存储桶列一次 | **还没有备份** |
+| 3 | 按钮 | 这一对的那一个操作 | 见上表 | 见上表 | Store 忙时不可用，提示里是原因；运行中的备份显示为[作业卡片](components.md#job-card) |
 
 ## PostgreSQL
 
 <a id="postgresql-store-page"></a>
 
-![compact-demo-pg › 机器](../img/store-pg.png)
+![compact-demo-pg](../img/store-pg.png)
 
-PostgreSQL Store 用的是同一个页面，差别如下：
+PostgreSQL Store 的页面相同，区别如下：
 
-1. 位置显示为 **PostgreSQL ·** `user@host:port/database`。
-2. **检查连接**（Check connection）在 **添加项目** 旁边：先从这台电脑检查，再从每台挂接的机器检查。
-3. **机器**（Machines）标签页（带数量）在 **运行于**（Runs on）下列出挂接的机器，开头是 **挂接机器**（Attach machine）。
-4. 每个机器行都有 **解除挂接**（Detach）（或者说明暂时还不能解除挂接的原因）。
+1. 类型显示为 **PostgreSQL**；卡片是 **运行位置**。
+2. 卡片头部有 **+ 挂接**（Attach）→ [挂接机器](#modals-opened-here)。
+3. 第一块是保存的连接：地址（`user@host:port/database`）、用户和密码是否已保存、这台电脑无法访问时的
+   [状态标签](#status-labels)、**编辑**（→ 编辑连接）和 **检查**（**检查中**…：先从这台电脑检查，再从每台已挂接的机器检查）。
+4. 然后每台已挂接的机器一行：有问题的在前（带标签及其唯一操作，如 **机器已停止** · **启动**），然后是正常的，
+   显示 ***n* 个 Sandbox**；正常的机器超过 4 台时，其余的折叠为 **另外 *n* 台，均正常**（**收起** 再折叠）。
+5. 每行的 ⋯ 有 **打开机器**、**新建 Sandbox** 和 **分离**（Detach；需确认；那台机器上有这个 Store 的
+   Sandbox 时不可用，原因作为提示：**这个 Store 的一个 Sandbox 在** *machine* **上：删除它才能分离这台机器**）。
+   没有挂接任何机器时，卡片显示 **还没有机器。挂接一台来运行 Sandbox。**
 
-没有 **磁盘** 这一项：数据在它的服务器上。PostgreSQL Store 不属于任何机器：它的 Sandbox 只在挂接的
-机器上运行，每个会话从中选择一台。
+PostgreSQL Store 不在任何机器上：它的 Sandbox 只在已挂接的机器上运行，每个会话从中选一台。
 
 ### 状态标签
 
@@ -131,7 +142,7 @@ PostgreSQL Store 用的是同一个页面，差别如下：
 **密码错误**、**找不到数据库**、**不是此 Store**、**机器已停止**、**机器需要更新**、**检查失败**（其他情况）。
 LayerFS 的原话只作为悬停提示，不出现在行上。每种失败只有一个操作：**编辑连接…**（地址、密码、数据库）、
 **启动**（机器已停止）或 **更新…**（机器需要更新）。被拒的 **password authentication**（SQLSTATE 28P01/28000）显示为
-**密码错误**。机器标签页里的机器行只在从那里无法访问数据库时才显示标签。
+**密码错误**。机器行只在从那里无法访问数据库时才显示标签。
 
 **本地地址**（local address；`localhost`、`127.0.0.1`、`::1`）只有 LayerFS 报告为与这台电脑共享网络
 （`loopback: shared`）的机器才能访问；它的说明会列出这些机器。
@@ -149,6 +160,7 @@ LayerFS 的原话只作为悬停提示，不出现在行上。每种失败只有
 |---|---|---|---|---|
 | **移动到…**（Move to…） | SQLite（两种位置都有） | [将 *store* 迁移到其他机器](#modals-opened-here) → 任务卡片 | `store move`（机器上的 Store 经由本机） | 未就绪，或有任务在运行 |
 | **拉回本机**（Pull to this computer） | 机器上的 SQLite | [将 *store* 拉回本机？](#modals-opened-here) → 拉回任务 | `store get`，然后 `store move <store> macos-host` | 未就绪 |
+| **备份到…**（Back up to…） | SQLite | [备份 *store*](#modals-opened-here) | `backup create`（作业） | 未就绪，或有任务运行 |
 | **升级**（Upgrade） | 两种都有，前提是运行时支持 `store upgrade` 且 Store 的格式已过旧 | [升级 *store*？](#modals-opened-here) → 升级卡片 | `store upgrade` | Store 上有任务（提示：**Wait for the running operation to finish**） |
 | **压缩**（Compact） | 两种都有，前提是运行时支持 `store compact` | [压缩 *store*？](#modals-opened-here) → 任务卡片 | `store get`，然后 `store compact` | 未就绪（提示：**请先启动机器** *m*（Start machine *m* first）、**请先修复机器** *m*（Repair machine *m* first）、**Store 当前未就绪**（The Store is not ready）） |
 | **移除**（Remove） | SQLite | [移除 *store*？](#modals-opened-here)（输入名称确认） | `store remove` ↻ | 从不 |
@@ -160,21 +172,15 @@ LayerFS 的原话只作为悬停提示，不出现在行上。每种失败只有
 主页 › Store 行上的同一个菜单以 **打开**（Open）*store* 开头；本机上的 SQLite Store 在那里提供
 **推送到**（Push to），而不是 **移动到…**。
 
-## 主页 › Store 行与 预览
+## 主页 › Store 行
 
-主页 › Store 把每个 Store 列成一行（见[主页](home.md)）。按下一行会在页面右侧的停靠区打开它的
-预览；点 Store 的名称打开这个页面。
+主页 › Store 把每个 Store 列成一行（见[主页 › Store](home.md#stores)，那里有截图）。按下一行，或在行上按
+**Enter**，会打开这个页面。添加项目、压缩、检查、挂接、解除挂接和升级都在这个页面上，不在主页上。
 
-![主页 › Store 上的 hh 及其 预览（带编号）](../img/store-card.png)
-
-| # | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
-|---|---|---|---|---|---|
-| 1 | 行 | 名称、项目、机器、大小（PostgreSQL 行：项目、机器、数据库）以及 ⋯ | 按下 → 预览；名称 → 这个页面；⋯ → [Store 菜单](#store-menu)，第一项是 **打开** | `GET /api/storage` (读取) | 打开的那一行高亮 |
-| 2 | 预览 | 名称、状态、位置；**项目**（Projects）、**大小**（Size）、**位于**（Lives on）；**详情**（Details：机器、格式、Sandbox、创建时间） | **×** 关闭 | `store list`、`store get` (读取) | 一次只打开一个，按查看者记住 |
-| 3 | **添加**（Add） | 在 预览的 **项目** 列表旁边 | → [向 *store* 添加项目](#modals-opened-here) | `project init` | — |
-| 4 | **添加项目**（Add project） | 预览底部 | 同上 | `project init` | — |
-| 5 | **压缩**（Compact） | 预览底部 | → [压缩 *store*？](#modals-opened-here) | `store compact` | — |
-| 6 | **打开**（Open） | 预览底部 | → 这个页面 | — | — |
+| 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
+|---|---|---|---|---|
+| 行 | 名称、项目、机器、大小（PostgreSQL 行：项目、机器、数据库）以及 ⋯ | 按下或 **Enter** → 这个页面；机器名 → 它的页面；⋯ → [Store 菜单](#store-menu)，第一项是 **打开** | `GET /api/storage` (读取) | 格式较旧时名称旁有 **格式过旧**（Outdated）；**损坏 · …**（Broken · …）附修复；机器已停止时旁边有 **启动**（Start）；PostgreSQL Store 没有挂接机器时有 **挂接**（Attach） |
+| 名称 | Store 的名称 | 按下 → 这个页面 | —（导航） | — |
 
 共用的部分见[组件 › Store 卡片](components.md#store-card)。
 
@@ -222,10 +228,13 @@ LayerFS 的原话只作为悬停提示，不出现在行上。每种失败只有
 | [将 *store* 迁移到其他机器 · *大小*](../img/store-move.png)（Move *store* to another machine · *size*） | ⋯ › **移动到…**（Move to…） | 三步。**1 释放 Store**（Free the Store）：占用它的 Sandbox（**需删除 *n* 个**，*n* to delete），每个带 **删除 Sandbox…**（Delete Sandbox…），打开[删除 Sandbox 对话框](sandbox.md#delete-sandbox)（没有时显示 **已释放** · **现在没有任何东西占用** *store*。（Free · Nothing holds *store* now.））。**2 选择目标位置**（Choose where it goes）：机器磁贴，显示 *平台* · *状态* · **剩余 *大小***（剩余磁盘小于 Store 时拒绝；已停止的机器先提供 **启动**（Start））。**3 接下来会发生什么**（What happens）：**拉取到这台 Mac → 推送到** *机器*（Pull to this Mac → Push to *machine*）；**如果推送失败，Store 会留在这台 Mac 上，不会丢失任何内容。**（If the push fails, the Store stays on this Mac and nothing is lost.）底部说明还缺什么（**删除 1 个 Sandbox 后继续**（Delete 1 Sandbox to continue）/ **删除 *n* 个 Sandbox 后继续**（Delete *n* Sandboxes to continue）、**选择机器**（Choose a machine））；**迁移**（Move）开始任务 | `store get`、`store move <s> macos-host`、`store move <s> <m>` | 迁移回去 |
 | [将 *store* 推送到其他机器 · *大小*](../img/store-push.png)（Push *store* to another machine · *size*） | 主页 › Store 行的 ⋯ › **推送到**（Push to）（本机上的 Store） | 同样的三步，只推送一次；**推送**（Push） | `store move <s> <m>`（作为任务） | **拉回本机**（Pull to this computer） |
 | [将 *store* 拉回本机？](../img/store-pull.png)（Pull *store* to this computer?） | ⋯ › **拉回本机**（Pull to this computer） | “把 *store*（*大小*，*n* 个项目）从 *机器* 移到本机。在它移回去之前，*机器* 上的 Sandbox 无法再挂载它的项目。” **拉回**（Pull）开始任务 | `store get`，然后 `store move <s> macos-host` | 用 **移动到…** 移回去 |
-| [向 *store* 添加项目](../img/store-add-project.png)（Add project to *store*） | **添加项目**（Add project）（头部、预览） | **项目名称**（Project name；小写字母、数字、点、连字符和下划线，最多 63 个字符）、可选的 **源文件夹**（Source folder）；底部显示 **还需要：**（Still needed:）…；**创建项目**（Create project）显示 **正在创建** *名称* · *步骤*（Creating *name* · *step*）及计数 | `project init`（主机任务，轮询 `GET /api/project-inits/:id`） | 删除这个项目 |
-| [压缩 *store*？](../img/store-compact.png)（Compact *store*?） | ⋯ › **压缩**（Compact）、预览的 **压缩** | “通过重建 Store 回收已移除的项目、分支和文件占用的空间。结束之前 Store 会拒绝其他操作。” **压缩**（Compact）开始任务 | `store compact` | — |
+| [向 *store* 添加项目](../img/store-add-project.png)（Add project to *store*） | **添加项目**（Add project）（头部） | **项目名称**（Project name；小写字母、数字、点、连字符和下划线，最多 63 个字符）、可选的 **源文件夹**（Source folder）；底部显示 **还需要：**（Still needed:）…；**创建项目**（Create project）显示 **正在创建** *名称* · *步骤*（Creating *name* · *step*）及计数 | `project init`（主机任务，轮询 `GET /api/project-inits/:id`） | 删除这个项目 |
+| [压缩 *store*？](../img/store-compact.png)（Compact *store*?） | ⋯ › **压缩**（Compact） | “通过重建 Store 回收已移除的项目、分支和文件占用的空间。结束之前 Store 会拒绝其他操作。” **压缩**（Compact）开始任务 | `store compact` | — |
 | 升级 *store*？（Upgrade *store*?） | ⋯ › **升级**（Upgrade）、头部的 **升级** | 普通确认：“格式 2 → 3”，在原处以单个事务完成；**升级**（Upgrade）开始任务 | `store upgrade` | —（提交前取消不会改变任何东西） |
 | [移除 *store*？](../img/store-remove.png)（Remove *store*?） | ⋯ › **移除**（Remove） | [输入名称确认](components.md#confirm-dialog)：“Store 及其中的每个项目（*n* 个）连同全部历史都会被删除。” **输入** *名称* **以确认**（Type *name* to confirm） | `store remove` ↻ | 无 |
+| 备份 *store*（Back up *store*） | **备份到…**（备份卡片、⋯）、**备份…**、**两者都保留…** | 已连接的存储桶（各带这个 Store 在那里用的文件）和 **连接存储桶…**；**文件名**（新的备份会替换它；**两者都保留…** 和 **备份…** 以新名字开始，并拒绝旧名字）；**备份到 *bucket*** 启动作业 | `backup create <store> <bucket> --file <file>` | — |
+| 保留 *store* 和它的副本（Keep both） | **两者都保留…** | **备份到新文件** 或 **恢复为新的 Store**，然后 **继续**：见 [存储桶 › 对话框](bucket.md#modals-opened-here) | —（下一个对话框的调用） | — |
+| 恢复 *store*？（Restore *store*?） | 备份卡片的 **恢复** | 确认：“Store 将变为 *bucket* 中的副本 *file*。” **恢复** 启动作业；Store 在上次备份后有改动时 LayerFS 会拒绝 | `backup restore <bucket> <file> <store>` | — |
 | 断开 *store*？（Disconnect *store*?） | ⋯ › **断开连接**（Disconnect）（PostgreSQL） | 确认；数据库及其数据保留 | `store disconnect` ↻ | 重新连接数据库 |
 | [新建 Store](../img/store-new.png)（New Store） | 导航栏 **添加 › 新建 Store**（Add › New Store）；主页 › Store 的 **新建 Store**；本机的 **添加 Store**（Add Store） | **SQLite** 或 **PostgreSQL**（后者转到连接数据库）；**名称**（Name）；**位置**（Location）磁贴（**运行中**（Running）/ **已停止**（Stopped），本机上标 **默认**（Default））。底部显示 **还需要：** …；**创建 Store**（Create Store）先在本机上创建，再迁移过去 | `store create` ↻，然后 `store move` | 移除 |
 | [连接数据库](../img/store-connect-new.png)（Connect a database） | 导航栏 **添加 › 连接数据库**（Add › Connect a database）；主页 › Store 的 **连接数据库** | **名称**、**地址**（只填地址，`postgres://host:5432/database`；地址里含用户或密码时在字段下方拒绝；本地地址的提示会列出与这台电脑共享网络的机器）、**用户**、**密码**。四项都填好前 **连接**（Connect）不可用（**还需要：** …）；它就是测试：只有从这台电脑检查通过才保存 Store。被拒时在底部显示一行（**服务器拒绝了登录，请检查用户、密码和数据库名。**、**此地址没有响应。**、**The database doesn't exist on this server.**、**此数据库属于另一个 Store。**，其他情况为 **LayerFS 无法连接，悬停可查看原话。**），相关字段标红 | `store connect`（密码经标准输入） | **断开连接** |
@@ -252,17 +261,17 @@ LayerFS 的原话只作为悬停提示，不出现在行上。每种失败只有
 
 ## 下一步
 
-- [项目](project.md)：项目标签页里的项目名。
-- [机器](machine.md)：位置链接、机器标签页里的机器行，以及上文的 Store 标签页。
+- [项目](project.md)：项目卡片里的项目名。
+- [机器](machine.md)：类型行的机器链接、所在位置或运行位置卡片里的机器行，以及上文的 Store 标签页。
 - [主页](home.md)：主页 › Store，所有 Store 行都在这里。
-- [日志](logs.md)：活动标签页上的 **在日志中查看全部**（All in Logs）。
+- [日志](logs.md)：写入这个 Store 的调用。
 - [诊断](health.md#doctor-bar)：**检查完整性**（Check integrity）显示的结果。
 
 ## 源码
 
-`src/client/storage/StorePage.tsx`（头部、标签页）、`StoreSummary.tsx`（概况、项目、用量、活动）、
-`StoreMachines.tsx`（机器标签页）、`store-page.ts`、`StoreCard.tsx`（`StoreMenu`）、`JobProgress.tsx`、
-`dialogs.tsx`、`StoreRows.tsx`（主页行与 预览）、`store-rows.ts`、`PgDialogs.tsx`、`pg-fields.tsx`、
+`src/client/storage/StorePage.tsx`（头部、提示）、`StoreOverview.tsx`（数字、运行位置、用量和项目卡片）、
+`StoreSummary.tsx`（项目表格、用量详情）、`store-page.ts`、`StoreCard.tsx`（`StoreMenu`）、`JobProgress.tsx`、
+`dialogs.tsx`、`StoreRows.tsx`（主页行）、`store-rows.ts`、`PgDialogs.tsx`、`pg-fields.tsx`、
 `MachineStores.tsx`、`machine-stores.ts`、`StoragePage.tsx`（`actionsFor`）、`src/client/doctor/Doctor.tsx`
 （`DoctorAction`）；主机：`src/host/routes/storage.ts`、`projects.ts`、`machines.ts`、`src/host/logs/`。截图：
 `tools/guide/shots/store.mjs`。

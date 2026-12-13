@@ -1,6 +1,6 @@
 // Shots for docs/guide/machine.md: a machine's page (docker: its head, ⋯ menu and dialogs, the
-// Images tab and its dialogs), the host machine's Overview, the Machines board on Home with a
-// machine's Peek, and the Add machine dialog. The Workspaces tab is sandbox.md's (sandbox.mjs).
+// Images tab and its dialogs), the host machine's Overview, the Machines board on Home (a row
+// opens the machine page), and the Add machine dialog. The Workspaces tab is sandbox.md's (sandbox.mjs).
 // Read-only: every dialog is opened and closed (Escape) without its action; nothing is removed.
 // machine-page shows docker's Workspaces tab with the guide's own Workspace chosen by name, never the
 // first one listed (other agents' Sandboxes live on docker too): GUIDE_SANDBOX (default gj-sb) and
@@ -33,18 +33,11 @@ async function menu(page, h) {
   await docker(page, h)
   await page.getByRole('button', { name: 'Machine actions' }).click(); await h.wait(600)
 }
-/** Home's Machines tab, with docker's Peek open or (`peek` false) closed. */
-async function board(page, h, peek) {
+/** Home's Machines tab. */
+async function board(page, h) {
   await h.home()
   await page.getByRole('tab', { name: /^Machines/ }).first().click()
   await h.wait(2500)
-  const open = page.locator('[data-machine-peek="docker"]')
-  if (peek && !(await open.count())) {
-    await page.locator('[data-machine="docker"] [role=row]').first().click({ position: { x: 600, y: 20 } })
-    await h.wait(1200)
-  }
-  if (!peek && await open.count()) { await open.getByRole('button', { name: 'Close' }).first().click(); await h.wait(800) }
-  if (peek) await open.waitFor()
 }
 
 export default [
@@ -153,7 +146,7 @@ export default [
     ] },
   { file: 'machine-board',
     run: async (page, h) => {
-      await board(page, h, false)
+      await board(page, h)
       // the row's power button and ⋯ show on hover
       await page.locator('[data-machine="docker"] [role=row]').first().hover({ position: { x: 600, y: 20 } }); await h.wait(500)
     },
@@ -168,9 +161,6 @@ export default [
       (p) => p.getByRole('button', { name: 'Stop (docker)' }),
       (p) => p.getByRole('button', { name: 'More for docker' }),
     ] },
-  { file: 'machine-peek', size: '1440x1200',
-    run: (page, h) => board(page, h, true),
-    clip: (p) => p.locator('[data-machine-peek="docker"]'), pad: 0 },
   { file: 'machine-add',
     run: async (page, h) => {
       await h.home()

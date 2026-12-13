@@ -22,8 +22,7 @@ export interface RouteHost {
    * Storage state in the LayerFS home, in folders named for no client so any
    * client of the home can use them: `jobs` (`<home>/job`: storage-jobs.json,
    * doctor-jobs.json) and `stats` (`<home>/stat`: storage-observations/,
-   * project-storage/). Buckets are LayerFS's own records (`<home>/backup/`),
-   * kept but not shown: backups are turned off in dsh-layerfs.
+   * project-storage/). Buckets are LayerFS's own records (`<home>/backup/`).
    */
   readonly jobs: string
   readonly stats: string
@@ -47,6 +46,12 @@ export interface RouteHost {
   assertProjectIdentity?(project: string, projectId: string): Promise<unknown>
   /** Before project.delete: close the project's session Sandboxes. */
   projectRemoving?(project: string): Promise<void>
+  /**
+   * Run host calls for a conversation (its Workspaces tab's Mount): LayerFS records the
+   * conversation's caller (`dsh_<root>`), so the Workspace is its agent's; the call is a
+   * receipt of the session (`host.mount`). Refuses a session dsh does not know.
+   */
+  forSession?<T>(session: string, project: string, kind: string, run: () => Promise<T>): Promise<T>
   /** After project.delete: retain history and invalidate execution bindings. */
   projectRemoved?(project: string): Promise<void>
   /** A confirmed machine stop invalidates local mounts without deleting history. */
@@ -72,13 +77,12 @@ export const refuse = (status: number | null, code: string, message: string): Er
   Object.assign(new Error(message), status === null ? { code } : { status, code })
 
 /**
- * The refusal every backup route answers: backups to buckets (backup.connect,
- * create, list, restore, disconnect) are turned off in dsh-layerfs. Nothing in
- * the LayerFS home is touched: bucket records, saved keys, backup files and
- * old job records stay where they are, and the LayerFS CLI still reaches them.
+ * The Doctor page's refusal for a bucket's doctor (`backup doctor`) and a
+ * remedy that backs up or connects a bucket: buckets are checked and backed up
+ * on Home › Buckets and the Store page, where the link's state picks the action.
  */
 export const backupsOff = (): Error & { status?: number, code: string } =>
-  refuse(410, 'Unsupported', 'Backups to buckets are turned off in dsh-layerfs. Bucket records and backup files stay in the LayerFS home; the layerfs CLI (layerfs backup …) still reaches them.')
+  refuse(410, 'Unsupported', 'Buckets are checked and backed up on Home › Buckets and the Store page, not from the Doctor page.')
 
 /** A project key `<store>/<project>` as its parts; a bare name is refused, as 2.0 refuses it. LayerFS checks the names themselves. */
 export function projectRef(key: unknown): { store: string, name: string, key: string } {
@@ -102,6 +106,16 @@ export const keyOf = (p: any): string => p.project ?? `${p.store}/${p.name}`
  * (docs/specs/sandbox-images.md §4.2). Never read from a version string.
  */
 export interface CliFeatures {
+  /**
+   * Calls (`family.call`) whose entry declares the CLI stops them on its first
+   * SIGTERM (`stoppable: true`). The CLI of LayerFS 75615173 declares none and
+   * installs its signal handler only for store.move, store.compact,
+   * store.upgrade, backup.create, backup.restore, project.init and
+   * project.export: a SIGTERM ends any other call at once, with no answer. A
+   * running job of a call not listed here is never signalled (its Stop works
+   * only while it waits its turn).
+   */
+  readonly signalStop: readonly string[]
   /** machine.stop takes `force`. */
   readonly forceStop: boolean
   /** machine.images exists (a machine's cached Sandbox images). */
@@ -114,6 +128,8 @@ export interface CliFeatures {
   readonly imageRefs: boolean
   /** sandbox.create takes `on_progress` (inspect, export, send, unpack, start phases). */
   readonly createProgress: boolean
+  /** sandbox.remove takes `on_progress` (`--progress`: cancel, stop, delete phases). */
+  readonly removeProgress: boolean
   /**
    * Records layout 4: a Sandbox is an environment bound to no project
    * (`sandbox create <name> [--workspaces K]`), and `workspace mount <project>
@@ -158,9 +174,11 @@ export function featuresOf(discovery: Partial<Pick<Discovery, 'calls' | 'identit
   const imageRefs = optionOf('sandbox', 'create', 'image')?.kind === 'image'
   const sandboxRuntime = tokens.includes('sandbox-runtime')
   return {
+    signalStop: table.filter((c) => { const e = c as { stoppable?: unknown, form?: { stoppable?: unknown } }; return e.stoppable === true || e.form?.stoppable === true }).map((c) => `${c.family}.${c.call}`),
     forceStop: option('machine', 'stop', 'force'),
     images, imageLoad, imagePrune, imageRefs,
     createProgress: option('sandbox', 'create', 'on_progress'),
+    removeProgress: option('sandbox', 'remove', 'on_progress'),
     sandboxEnvironments: option('workspace', 'mount', 'sandbox') && !call('sandbox', 'create')?.args?.some((a: { kind?: string }) => a.kind === 'project'),
     sandboxRuntime,
     imageStage: images && imageLoad && imagePrune && imageRefs && sandboxRuntime ? 1 : 0,

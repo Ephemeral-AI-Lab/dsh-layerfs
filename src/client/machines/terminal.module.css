@@ -1251,21 +1251,35 @@ button.machinePick:focus-visible {
   color: var(--dsw-alias-label-primary);
 }
 
-/* the Workspace's Branch, only when it is not the Workspace's name (a session's by its chat's title) */
-.ideBranch {
+/* the header's facts after the name: project (violet glyph), Branch (its lane colour's dot) and the Commit it sits on,
+   quiet words in one line; the Commit turns amber when its Branch moved since the mount */
+.ideMeta {
   display: inline-flex;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 4px;
+  gap: 12px;
   min-width: 0;
-  max-width: 30%;
-  padding: 0 6px;
-  border-radius: var(--lf-radius-row);
-  background: var(--dsw-alias-bg-module-platform);
+  overflow: hidden;
   font-size: 12px;
   line-height: 20px;
-  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
 }
-.ideBranch > svg { flex: none; color: var(--dsw-alias-label-tertiary); }
+.ideProject, .ideBranch, .ideCommit { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 4px; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ideProject > svg { flex: none; color: var(--lf-bough-2); }
+.ideBranch { color: var(--dsw-alias-label-secondary); }
+.ideCommit { flex: none; font-variant-numeric: tabular-nums; }
+.ideCommit > svg { flex: none; }
+.ideCommit[data-moved] { color: var(--lf-tone-warning-fg); }
+.ideHue {
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  corner-shape: round;
+  background: var(--hue, var(--dsw-alias-label-tertiary));
+}
 .ideBranchText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* a disabled button still says why (its tooltip needs a box that takes the pointer) */
@@ -1469,6 +1483,7 @@ button.chip[aria-pressed='true'] {
    on a row of their own, under the name, Commit and ⋯ (after the rules above, which they override) */
 @container lfs-frame (max-width: 600px) {
   .ideHead .btnLabel { display: none; }
+  .ideMeta > .ideProject { display: none; }
 }
 @container lfs-frame (max-width: 440px) {
   .ideHead { flex-wrap: wrap; }
@@ -1784,3 +1799,4 @@ button.chip[aria-pressed='true'] {
 .lossList { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--dsw-alias-label-primary); }
 /* Commit waits, unseen but keeping its place, until the Workspace has changes (design spec §4, 2026-12-11) */
 .btnWrap[data-idle] { visibility: hidden; }
+

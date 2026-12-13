@@ -32,6 +32,7 @@ import {
   runsFix, runtimeOf, sandboxesOn, heldStores, supports, startsReadyWithBuild, unreadableRecord, vmGone, workerDown,
   type AvailableView, type MachineInfo,
 } from './model.ts'
+import { machineJobError, useMachineJobOf } from './machine-jobs.ts'
 import { MachineDialogs, MachineMenu, MachineProgress, MachineStateChip, PowerButton, hasSettings, startAction, useMachineRun } from './parts.tsx'
 import { engineStart, hostNameKey, osOfView, stepReasons } from './needs.ts'
 import { FixPanel } from './Readiness.tsx'
@@ -108,11 +109,12 @@ function resourcesOf(m: MachineInfo, t: ReturnType<typeof useMachinesContext>['t
 }
 
 function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { view: AvailableView, m: MachineInfo, go: (view: View) => void, onAddStore?: ((machine: string) => void) | undefined, storesTab?: ((machine: string) => ReactNode) | undefined, sandboxesTab?: ((m: MachineInfo, view: AvailableView, can: { canCreate: boolean, onCreate: () => void }) => ReactNode) | undefined }): ReactNode {
-  const { t, tw, kind, api, doctorT, useStartups, refusal, stateWord } = useMachinesContext()
+  const { t, tw, kind, api, doctorT, refusal, stateWord } = useMachinesContext()
   const startDoctor = useStartDoctor(api)
-  const startup = useStartups((all) => all[m.name])
+  const job = useMachineJobOf(api, m.name)
+  const busy = !!job && !job.ended
   const { run, pending: localPending, error: lastError, clear: clearError } = useMachineRun()
-  const pending = localPending ?? (startup?.status === 'running' ? startup.kind : null)
+  const pending = localPending ?? (busy ? job.kind : null)
   const [dialog, setDialog] = useState<'settings' | 'remove' | 'force-stop' | 'start-build' | null>(null)
   // "Choose another socket" elsewhere (Docker isn't answering): docker's page opens its socket setting
   useEffect(() => {
@@ -125,11 +127,11 @@ function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { vie
   const [spaceOpen, setSpaceOpen] = useState(false)
   const live = view.live[m.name]
   const state = machineState(m, live)
-  const reason = startup?.status === 'running' ? null : downReason(m, live)
+  const reason = busy ? null : downReason(m, live)
   // a worker of another LayerFS build (#92): both builds under the state's word
-  const other = startup?.status === 'running' ? null : otherBuildOf(m, live, view.build)
-  const attention = startup?.status === 'running' ? null : attentionOf(m, view)
-  const block = startup?.status === 'running' ? null : blockedOf(m, view)
+  const other = busy ? null : otherBuildOf(m, live, view.build)
+  const attention = busy ? null : attentionOf(m, view)
+  const block = busy ? null : blockedOf(m, view)
   // only the Docker Engine is not running: Start launches it, then the machine (needs.ts engineStart)
   const engine = engineStart(m, block, osOfView(view))
   const power = !block || engine ? (
@@ -190,8 +192,11 @@ function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { vie
   const fix = fixAction(m)
   // a stop refused InUse because Sandboxes run: what to do in words, their names, and the Sandboxes tab as its one action (LayerFS's message is the tip)
   // a stop refused InUse follows the Sandbox list: the names still there, and no panel once they are all gone (UI pass 3 F7)
-  const held = lastError !== null ? inUseNow(lastError, sandboxesOn(view, m).map((b) => b.name)) : null
-  const error = held?.cleared ? null : lastError
+  // a stop's refusal comes from the press here, or from its job (its confirm closed once the host admitted it)
+  const jobError = !lastError && job?.kind === 'stop' && job.outcome === 'failed' ? machineJobError(job) : null
+  const shownError = lastError ?? jobError
+  const held = shownError !== null ? inUseNow(shownError, sandboxesOn(view, m).map((b) => b.name)) : null
+  const error = held?.cleared ? null : shownError
   const inUse = held && !held.cleared && held.names.length ? held.names : null
   // once its Sandboxes are gone the refusal is spent: a new Sandbox of the same name does not bring the panel back
   useEffect(() => { if (held?.cleared) clearError() }, [held?.cleared])
@@ -205,7 +210,8 @@ function MachineView({ view, m, go, onAddStore, storesTab, sandboxesTab }: { vie
   // startup progress and notices: on every tab, where today's page has them
   const notices = (
     <>
-      <MachineProgress name={m.name} failedAction={logLink} />
+      {/* a stop's InUse refusal is the panel below (its Sandboxes named): the progress card does not repeat it */}
+      <MachineProgress name={m.name} failedAction={logLink} quietError={jobError !== null && inUse !== null} />
       {block && (
         <Notice tone="warning">
           <p>{t('unavailableWhy', { kind: kind(m.platform), reason: stepReasons(block, tw) })}</p>

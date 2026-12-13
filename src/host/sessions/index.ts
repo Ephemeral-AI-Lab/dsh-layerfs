@@ -42,7 +42,8 @@ import { existsSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { CliError, pageRead, pages } from '../layerfs/cli.ts'
-import { touches } from '../layerfs/changes.ts'
+import { hasCall, touches } from '../layerfs/changes.ts'
+import { OwnWorkspaces, ownWorkspacesNote } from './own-workspaces.ts'
 import { readOutput } from '../layerfs/call-output.ts'
 import { exitOfOutput, fastForwardOfOutput, RECEIPT_META, receiptFromLine, withReceiptMeta, withTraceContext, type Invocation, type TraceIdentity } from '../layerfs/tracing.ts'
 import { callerFor } from '../layerfs/caller.ts'
@@ -62,6 +63,7 @@ import { LayerfsRecords } from './record-store.ts'
 import { migrateToLayout3 } from './layout3.ts'
 import { migrateToLayout4 } from './layout4.ts'
 import { Broker } from '../layerfs/broker.ts'
+import { registerProjectReference, type MessageKit } from './project-reference.ts'
 
 /** Stored session logs kept parsed for the Trajectory (finished subagents' logs, which DSH has unloaded). */
 const STORED_LOGS = 16
@@ -376,6 +378,36 @@ export function apply(ctx: Context): void {
         interpolate: false,
         text: () => ctx.layerfs.agentCli() ? LAYERFS_NOTE : '',
       })
+      // the conversation's own Workspaces (own-workspaces.ts): a root agent only (a subagent's are its own calls)
+      sp.context({
+        name: 'layerfs:workspaces',
+        order: sp.getContextOrder('WORKING_DIRECTORY'),
+        interpolate: false,
+        text: (assembly: any) => {
+          const id = assembly?.agent?.id
+          if (!id || !ctx.layerfs.agentCli() || sessions.rootOf(String(id)) !== String(id)) return ''
+          return ownWorkspacesNote(ownWorkspaces.rows(String(id)))
+        },
+      })
+    })
+
+    /** The Workspaces each conversation's caller mounted, kept for its agent's context. */
+    const ownWorkspaces = new OwnWorkspaces((caller) => pages((p) => ctx.layerfs.lfs.workspace.list({ detail: true, by: caller, ...p })))
+    ctx.effect(() => ctx.layerfs.changes.on((change) => {
+      if (hasCall(change, ['workspace.mount', 'workspace.unmount'])) ownWorkspaces.stale()
+    }), 'dsh-layerfs: own Workspaces')
+    // before a root agent's step: its rows, read again when old or a mount moved (at most 1.5 s)
+    ctx.on('agent/pre-step' as any, async ({ agent }: any, next: () => Promise<any>) => {
+      const id = agent?.id != null ? String(agent.id) : ''
+      if (id && ctx.layerfs.agentCli() && sessions.rootOf(id) === id) await ownWorkspaces.warm(id, callerFor(id, id))
+      return next()
+    })
+
+    // `@` project references (§4): readable text plus one context message; binds nothing.
+    registerProjectReference(ctx, {
+      catalog: () => sessionRecords.catalogProjects(),
+      branches: async (key) => ((await ctx.layerfs.lfs.branch.list(key, { limit: 100 }))?.items ?? []).map((b: any) => String(b.branch ?? b.name)),
+      kit: () => import('@deepseek-ai/dsh-llm') as Promise<MessageKit>,
     })
 
     /** Stored logs read for sessions DSH has not loaded, by id, kept while the file's size and mtime hold. */

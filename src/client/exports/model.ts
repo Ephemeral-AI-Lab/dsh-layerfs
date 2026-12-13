@@ -15,6 +15,8 @@ export type ExportPhase = 'queued' | 'prepare' | 'export' | 'finalize' | 'stoppi
 
 export interface ProjectExport {
   id: string
+  /** Set while its call waits its turn (storage `JobWait`); a Stop then ends it before it starts. */
+  waiting?: { lane: string, running: number } | { store: string } | null
   project: string
   branch: string
   /** The one folder, file or symlink exported (`/src/app`); null is the whole project. */

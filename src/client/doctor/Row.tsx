@@ -230,7 +230,7 @@ export function Finding({ id, node, w, run, checking = false, refused, remedy }:
 }): ReactNode {
   const [confirming, setConfirming] = useState(false)
   const tone = node.status === 'error' ? 'error' : 'warning'
-  // a remedy that backs up (or connects a bucket) is not offered: backups are turned off here
+  // a remedy that backs up (or connects a bucket) is not offered: the Store page and Home › Buckets do that
   const fix = node.remedy && Array.isArray(node.remedy.steps) && node.remedy.steps.length && !backupRemedy(node.remedy) ? node.remedy : null
   // a newer answer's remedy is another remedy: an open confirmation closes
   useEffect(() => { setConfirming(false) }, [fix?.id])

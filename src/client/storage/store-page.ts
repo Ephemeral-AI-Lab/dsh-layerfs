@@ -1,21 +1,12 @@
 /**
- * The Store page's tabs and the numbers its views draw, kept free of React so
- * they are unit tested (test/store-page.test.mjs).
+ * The numbers the Store page draws, kept free of React so they are unit
+ * tested (test/store-page.test.mjs).
  *
- * - Tabs: Overview and Projects (and Machines for PostgreSQL).
  * - The database file's parts (`store get --with stats`: content packs, metadata, reusable pages).
  * - The Store's growth from the host's observation journal of `store.stats` reads.
  * - Each project's share of the Store's packed bytes, from the project ledgers.
  * - The project cards: order, search and the Sandboxes running per project.
  */
-export type StoreTab = 'projects' | 'machines'
-
-/** A Store page's tabs: a PostgreSQL Store's add the machines its Sandboxes run on. */
-export function storeTabs(kind: string): StoreTab[] {
-  // no Overview: the Store's state, kind, place and size sit in the page's head line (page simplification, 2026-12-11)
-  return kind === 'postgresql' ? ['projects', 'machines'] : ['projects']
-}
-
 /** `GET /api/stores/<name>/stats`: the Store's engine and its `store get --with stats` section (LayerFS 2.0). */
 export interface StoreStats {
   engine?: string
@@ -81,7 +72,7 @@ export interface StoreUsageView {
   packed: number | null
   /** What each project's saves packed (its ledger's `stored`), largest first; null while not counted. */
   projects: { name: string, bytes: number | null }[]
-  /** Packed data no save counts: Init imports and publications to main (LayerFS keeps no per-project figure for them); null when unknown. */
+  /** Packed data no save counts: Init imports, publications to main, Commits whose chunks were packed before (LayerFS keeps no per-project figure for them); null when unknown. */
   rest: number | null
 }
 
@@ -171,6 +162,8 @@ export interface StoreProject {
   last: { id: string, time: number | null, branch: string, message: string } | null
   /** main's file count and the raw size of its files (`bytes`, from project.stats), null when not read. */
   files: { files: number | null, bytes?: number | null, complete: boolean } | null
+  /** The packed bytes it holds in its Store (the host's storedSizes): exact for the Store's only project, else `estimate`; null when unknown. */
+  size?: { bytes: number, estimate: boolean } | null
   partial: boolean
   building: { branches: number, branchesTotal: number, saves: number } | null
   /** Why the ledger could not be read: LayerFS's refusal, with its fix line when it gave one. */
@@ -383,16 +376,17 @@ export function commitLine(last: NonNullable<StoreProject['last']>): { session: 
 
 /**
  * A project's Size, the same figure on every page (Home, the Store page, the
- * project page's head): the raw size of the files on main at its head
- * (`files.bytes`, from project.stats; `complete` false when the walk stopped
- * at its budget). Never the packed bytes its saves wrote: LayerFS keeps no
- * packed figure for what an Init or a publication wrote, so a project's packed
- * share is the Stats tab's, labelled there. Null when main was not read.
+ * project page's head): the packed bytes it holds in its Store (`size`, the
+ * host's storedSizes), every Branch included; `estimate` when its Store holds
+ * other projects too. Null when not known.
  */
-export function projectRowSize(p: Pick<StoreProject, 'files'>): { bytes: number, complete: boolean } | null {
-  const raw = p.files?.bytes
-  return typeof raw === 'number' && Number.isFinite(raw) ? { bytes: raw, complete: p.files!.complete } : null
+export function projectRowSize(p: Pick<StoreProject, 'size'>): { bytes: number, estimate: boolean } | null {
+  const b = p.size?.bytes
+  return typeof b === 'number' && Number.isFinite(b) ? { bytes: b, estimate: p.size!.estimate === true } : null
 }
+
+/** A Size as text: "≈ " before an estimate. */
+export const sizeText = (z: { bytes: number, estimate: boolean } | null, bytes: (n: number) => string): string | null => (z ? `${z.estimate ? '≈ ' : ''}${bytes(z.bytes)}` : null)
 
 /** Every Commit of a project (`totals.commits`; a ledger before it counted saves only). */
 export const commitsOf = (totals: StoreProject['totals']): number | null => (totals ? totals.commits ?? totals.saves : null)
@@ -404,44 +398,6 @@ export function filesNumber(files: StoreProject['files']): string | null {
 }
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-
-/** What the Activity tab shows from the `logs.list` pages it read (the newest first, then each "Show older"). */
-export interface StoreActivityView<L> {
-  /** Every line read, newest first, each once. */
-  lines: L[]
-  /** The cursor "Show older" continues from, while older calls may hold more. */
-  older?: string
-  /**
-   * With no line: `none` when the read reached the log's end (the Store has no
-   * such call), `notRecent` when it stopped first (none among the calls read so far).
-   */
-  empty?: 'none' | 'notRecent'
-}
-
-type ActivityLine = { at: number, tag?: string, argv: readonly string[] }
-type ActivityPage<L> = { lines: L[], next?: string, has_more: boolean }
-
-/**
- * The Activity tab's view of its pages: a page that holds no line but has more
- * (a scan stopped at its budget: only a CLI without `home log --store`/`--writes`
- * scans) never reads as "no calls yet".
- */
-export function storeActivityView<L extends ActivityLine>(pages: readonly ActivityPage<L>[]): StoreActivityView<L> {
-  const seen = new Set<string>()
-  const lines: L[] = []
-  for (const page of pages) {
-    for (const line of page.lines) {
-      const key = `${line.at}|${line.tag ?? ''}|${line.argv.join('\u0000')}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      lines.push(line)
-    }
-  }
-  lines.sort((a, b) => b.at - a.at)
-  const last = pages[pages.length - 1]
-  const older = last?.has_more && last.next ? last.next : undefined
-  return { lines, ...(older ? { older } : {}), ...(lines.length || !last ? {} : { empty: older ? 'notRecent' as const : 'none' as const }) }
-}
 
 /**
  * Why a machine cannot be detached from a PostgreSQL Store now: LayerFS

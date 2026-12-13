@@ -2,7 +2,8 @@
  * What a machine's card and its page share: its state chip, Start or Stop,
  * the `…` menu (Open, power, Update settings… for the built-ins, Remove… for
  * VMs, refused while it holds Stores or Sandboxes), the settings and remove
- * dialogs, and the startup progress of a create or start.
+ * dialogs, and the progress of a create, start, stop or remove (a machine job:
+ * its bar, step, elapsed time and Stop, then how it ended).
  */
 import { useContext, useEffect, useMemo, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { Button, IconCheckOutlineRegular, IconChevronRightOutlineRegular, IconSettingsOutlineRegular, IconTrashOutlineRegular, IconWarningOutlineRegular, Input, MenuItemButton } from '@deepseek-ai/dsh-client-ui-primitives'
@@ -15,10 +16,18 @@ import { PowerGlyph } from './icons.tsx'
 import { DialogFrame } from '../ui/DialogFrame.tsx'
 import type { MachinesKey } from './locale.ts'
 import { BUILT_IN, confirmsStart, duration, fixAction, sandboxPlace, fixRemoves, forceStopOf, machineState, opWords, otherBuildOf, powerOf, stageWords, startBuildBody, startBuildWhich, startsReadyWithBuild, unreadableRecord, workerDown, type MachineInfo, type MachineLive, type StartResult } from './model.ts'
-import { chipOpWords } from './notices.ts'
+import { chipOpWords, machineCallWords } from './notices.ts'
+import { CallProgress } from '../ui/CallProgress.tsx'
+import { useHostCall } from '../ui/host-call.ts'
 import { socketSetting, socketSourceWords, type SocketChoice, type SocketSetting } from './socket.ts'
 import css from './machines.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
+import { ProgressBar } from '../ui/ProgressBar.tsx'
+import { StopIcon } from '../storage/StopIcon.tsx'
+import { useSecond } from '../storage/JobProgress.tsx'
+import { dismissMachineJob, machineJobError, machineJobPercent, machineStopBlocked, stopMachineJob, useMachineJobOf, type MachineJob } from './machine-jobs.ts'
+import { jobLine, jobStepWords, jobTitleWords } from './job-words.ts'
+import { bytes, startResult } from './model.ts'
 
 /**
  * Runs a machine action, one at a time: `pending` names it; LayerFS's refusal
@@ -291,7 +300,8 @@ export function StartWithBuildDialog({ m, onClose, run }: { m: MachineInfo, onCl
       body={`${t(body.key, body.vars)} ${which}`}
       action={t('restartWorker')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-      run={() => run('start', { kind: 'start', name: m.name, platform: m.platform }, { rethrow: true })}
+      // closes once the host admitted the start: the machine's row, page and the nav chip show it with its Stop
+      run={() => run('start', { kind: 'start', name: m.name, platform: m.platform, background: true }, { rethrow: true })}
     />
   )
 }
@@ -307,7 +317,7 @@ export function StopMachineDialog({ m, onClose, run }: { m: MachineInfo, onClose
       body={t('mStopBody')}
       action={t('mStopAction')}
       labels={{ cancel: t('cancel'), close: t('close'), refusal }}
-      run={() => run('stop', { kind: 'stop', name: m.name }, { rethrow: true })}
+      run={() => run('stop', { kind: 'stop', name: m.name, background: true }, { rethrow: true })}
     />
   )
 }
@@ -327,7 +337,7 @@ function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => v
         let allowed = false
         guard(() => { allowed = true })({ stopPropagation() {} } as unknown as SyntheticEvent)
         if (!allowed) return Promise.resolve(false)
-        return run('stop', { kind: 'stop', name: m.name, force: true }, { rethrow: true })
+        return run('stop', { kind: 'stop', name: m.name, force: true, background: true }, { rethrow: true })
       }}
     />
   )
@@ -341,9 +351,11 @@ function ForceStopDialog({ m, onClose, run }: { m: MachineInfo, onClose: () => v
  * field.
  */
 function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run }): ReactNode {
-  const { t, refusal, useMachines } = useMachinesContext()
+  const { t, refusal, useMachines, api } = useMachinesContext()
   const row = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data.platforms.find((p) => p.platform === m.platform) : undefined))
   const setting = useMemo(() => socketSetting(row, m.docker), [row, m.docker])
+  // the save (machine.update) can be stopped while it waits its turn (docs/specs/progress-and-stop.md §3C)
+  const hc = useHostCall(api)
   const [socket, setSocket] = useState(m.docker ?? '')
   const [choice, setChoice] = useState<string | null>(null)
   const [wsl, setWsl] = useState(m.wsl ?? '')
@@ -355,9 +367,9 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
     // the choice list sends a change only when it moved ('' clears the recorded socket); the path field as before
     const docker = setting ? (chosen !== setting.current ? chosen : undefined) : socket || undefined
     try {
-      const ok = await run('update', { kind: 'update', name: m.name, changes: { docker, wsl: wsl || undefined } }, { rethrow: true })
+      const ok = await run('update', { kind: 'update', name: m.name, changes: { docker, wsl: wsl || undefined, call: hc.begin() } }, { rethrow: true })
       if (ok) onClose()
-    } catch (e) { setError(e) }
+    } catch (e) { setError(e) } finally { hc.end() }
   }
   return (
     <DialogFrame onClose={() => { if (pending === null) onClose() }} title={t('settingsTitle', { name: m.name })} busy={pending !== null} closeLabel={t('close')} className={css.dialog}
@@ -381,6 +393,7 @@ function SettingsDialog({ m, onClose, pending, run }: { m: MachineInfo, onClose:
           </Field>
         )}
         {error != null && <Refusal error={error} labels={refusal} className={css.errorText} />}
+        <CallProgress api={api} call={hc} step={t('callSaving')} words={machineCallWords(t, t('callStopSave', { name: m.name }))} />
       </form>
     </DialogFrame>
   )
@@ -433,9 +446,16 @@ function SocketChoices({ setting, value, onChange, disabled }: { setting: Socket
   )
 }
 
-/** Remove a VM and its disk; LayerFS's refusal shows in the dialog, where it was asked. */
+/**
+ * Remove a VM and its disk, and first what it holds (one host job: its Sandboxes,
+ * then its Stores, then the machine). The dialog shows the job and never blocks:
+ * Close leaves it running on the machine's row and the nav chip. LayerFS's
+ * refusal shows in the dialog while it is open.
+ */
 function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose: () => void, pending: string | null, run: Run, onRemoved?: () => void }): ReactNode {
-  const { t, refusal, useMachines, closeSandbox, removeStore, notify } = useMachinesContext()
+  const { t, refusal, useMachines, notify, api, act } = useMachinesContext()
+  const job = useMachineJobOf(api, m.name)
+  const removing = job?.kind === 'remove' && !job.ended ? job : undefined
   const data = useMachines((snapshot) => (snapshot.data?.available ? snapshot.data : null))
   // LayerFS's own fix `machine remove <m>` (a record with no vm_name): only the record goes, so nothing it holds is closed first
   const recordOnly = fixAction(m)?.kind === 'remove'
@@ -445,34 +465,25 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
     sandboxes: (data?.sandboxes ?? []).filter((s) => s.machine === m.name),
   }), [data, m.name, m.stores, recordOnly])
   const occupied = held.stores.length > 0 || held.sandboxes.length > 0
-  const [step, setStep] = useState<string | null>(null)
-  const [failedStep, setFailedStep] = useState<string | null>(null)
   return (
     <ConfirmDialog
+      closable
       onClose={onClose}
       title={t('removeTitle', { name: m.name })}
       body={recordOnly ? (m.stores.length ? t('removeRecordHeldBody', { name: m.name, stores: m.stores.join(', ') }) : t('removeRecordBody', { name: m.name })) : occupied ? t('removeHeldBody', { name: m.name }) : t('removeBody')}
-      action={step ?? (occupied ? t('removeEverything') : t('removeAction'))}
+      action={occupied ? t('removeEverything') : t('removeAction')}
       // a VM goes with its disk: typed name, as a Store's Remove asks (a record-only remove deletes nothing)
       name={occupied || !recordOnly ? m.name : undefined}
       labels={{ cancel: t('cancel'), close: t('close'), typeToConfirm: t('removeTypeName', { name: m.name }), refusal }}
       run={async () => {
-        setFailedStep(null)
-        let at: string | null = null
-        try {
-          // in order: the Sandboxes (forced: a dead daemon cannot close cleanly), the Stores, then the machine
-          for (const box of held.sandboxes) { at = t('removeStepSandbox', { name: box.name }); setStep(at); await closeSandbox(box.name, true) }
-          for (const store of held.stores) { at = t('removeStepStore', { name: store.name }); setStep(at); await removeStore(store.name) }
-          at = null; setStep(t('removingMachine', { name: m.name }))
-          if (await run('remove', { kind: 'remove', name: m.name }, { rethrow: true })) { notify?.(t('toastMachineRemoved', { name: m.name })); onRemoved?.() }
-        } catch (e) {
-          if (at) setFailedStep(at)
-          throw e
-        } finally {
-          setStep(null)
-        }
+        // in order, in one job: the Sandboxes (forced: a dead daemon cannot close cleanly), the Stores, then the machine
+        const action = { kind: 'remove' as const, name: m.name, sandboxes: held.sandboxes.map((b) => b.name), stores: held.stores.map((s) => s.name) }
+        const ended = await act(action)
+        // stopped between two of them: the machine stays (its row and page say so)
+        if (!ended || ended.outcome === 'succeeded') { notify?.(t('toastMachineRemoved', { name: m.name })); onRemoved?.() }
       }}
     >
+      {removing ? <MachineProgress name={m.name} job={removing} compact /> : null}
       {occupied ? (
         <div className={css.removeHeld}>
           {held.sandboxes.length ? (
@@ -493,77 +504,104 @@ function RemoveDialog({ m, onClose, run, onRemoved }: { m: MachineInfo, onClose:
           ) : null}
         </div>
       ) : null}
-      {failedStep ? <p className={css.errorText}>{t('removeStoppedAt', { step: failedStep })}</p> : null}
     </ConfirmDialog>
   )
 }
 
+/** The platform a machine job's words name its steps for: the machine's, else the create's. */
+function useJobPlatform(job: MachineJob | undefined): string {
+  const { useMachines } = useMachinesContext()
+  const known = useMachines((s) => (s.data?.available && job ? s.data.machines.find((m) => m.name === job.name)?.platform : undefined))
+  return known ?? (typeof job?.input.platform === 'string' ? job.input.platform : '')
+}
+
 /**
- * A create or start as it was observed: the stage now, completed stages, the
- * elapsed time, and the reported error. Completion shows only after the call
- * answered; a lost reply says the outcome needs inspection.
+ * A machine's create, start, stop or remove (its machine job, machine-jobs.ts),
+ * wherever it was started: what it does, the bar, its step among the steps, the
+ * elapsed time and its Stop (greyed with the reason past the point of no return,
+ * "Stopping…" once asked); once ended, how: done (a start's words), stopped
+ * (nothing changed), failed (LayerFS's refusal and its fix) or unknown (inspect).
+ * `job`: show this one instead of the machine's newest.
  */
-export function MachineProgress({ name, compact, failedAction }: { name: string, compact?: boolean, /** Shown under a failed or uncertain start (a link to the worker log). */ failedAction?: ReactNode }): ReactNode {
-  const { t, tw, useStartups, refusal } = useMachinesContext()
-  const operation = useStartups((all) => all[name])
-  const running = operation?.status === 'running'
-  const [now, setNow] = useState(Date.now)
+export function MachineProgress({ name, compact, failedAction, job: given, quietError }: { name: string, compact?: boolean, /** Shown under a failed or uncertain end (a link to the worker log). */ failedAction?: ReactNode, job?: MachineJob | undefined, /** The page shows the refusal itself (a stop's InUse panel). */ quietError?: boolean }): ReactNode {
+  const { t, tw, refusal, api } = useMachinesContext()
+  const newest = useMachineJobOf(api, name)
+  const job = given ?? newest
+  const running = !!job && !job.ended
+  const tick = useSecond(running)
+  const platform = useJobPlatform(job)
   const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!running) return
-    setNow(Date.now())
-    const timer = setInterval(() => setNow(Date.now()), 1000)
-    return () => clearInterval(timer)
-  }, [running, operation?.id])
-  if (!operation) return null
-  const { status, platform, stages } = operation
-  const latest = stages.at(-1)
-  const completed = stages.filter((s) => s.state === 'completed')
-  const title = status === 'success' ? t('progressDone')
-    : status === 'uncertain' ? t('progressUncertain')
-      : status === 'failed' ? t('progressFailed')
-        : operation.kind === 'create' ? t('progressCreating') : t('startingMachine')
-  const current = latest ? tw(stageWords(latest.stage, platform)) : t('progressPreparing')
-  const elapsed = duration((operation.endedAt ?? now) - operation.startedAt)
+  if (!job) return null
+  const status = running ? 'running' : job.outcome === 'succeeded' ? 'success' : job.outcome === 'stopped' ? 'stopped' : job.outcome === 'unknown' ? 'uncertain' : 'failed'
+  const title = tw(jobTitleWords(job))
+  const { pct, fill } = machineJobPercent(job)
+  const blocked = machineStopBlocked(job)
+  const p = job.progress
+  const sent = running && job.step === 'send' && p?.total ? ` · ${bytes(p.done ?? 0)} / ${bytes(p.total)}` : ''
+  // steps done: each reported phase before the current one (all of them once it succeeded), with how long it took
+  const done = job.phases.slice(0, status === 'success' ? undefined : -1).map((ph, i) => ({ phase: ph.phase, ms: (job.phases[i + 1]?.at ?? job.ended ?? ph.at) - ph.at }))
+  const result = status === 'success' && job.kind === 'start' ? startResult(job.result) : undefined
   return (
-    <section className={css.progress} data-compact={compact || undefined} data-status={status} aria-label={t('progressFor', { name })}>
+    <section className={css.progress} data-compact={compact || undefined} data-status={status} data-machine-job={job.kind} aria-label={t('progressFor', { name })}>
       <div className={css.progressHead}>
         <span className={css.progressTitle} role="status" aria-live="polite">
-          {running ? <StatusDot state="ongoing" /> : status === 'success' ? <IconCheckOutlineRegular size={14} /> : <IconWarningOutlineRegular size={14} />}
+          {running ? <StatusDot state="ongoing" /> : status === 'success' ? <IconCheckOutlineRegular size={14} /> : status === 'stopped' ? null : <IconWarningOutlineRegular size={14} />}
           <span>{title}</span>
         </span>
-        <span className={css.progressElapsed}>{elapsed}</span>
+        <span className={css.progressEnd}>
+          <span className={css.progressElapsed}>{duration((job.ended ?? tick) - job.started)}</span>
+          {running
+            ? <StopIcon label={t('jobStopOf', { what: title })} blocked={blocked ? t(blocked) : null} stopping={!!job.stopping} stoppingLabel={t('jobStopping')} onStop={() => stopMachineJob(api, job.id)} />
+            : <Button variant="ghost" size="sm" onClick={() => dismissMachineJob(api, job)}>{t('dismiss')}</Button>}
+        </span>
       </div>
-      {status !== 'success' && (
-        <p className={css.progressCurrent}>
-          {current}{latest?.state === 'completed' ? ` · ${t('stageComplete')}` : latest?.state === 'failed' ? ` · ${t('stageFailed')}` : ''}
-        </p>
-      )}
-      {status === 'success' && operation.result ? <StartReport result={operation.result} /> : null}
+      {running ? <ProgressBar percent={pct} fill={fill} muted={!!job.stopping} label={title} /> : null}
+      {running ? <p className={css.progressCurrent}>{jobLine(job, platform, tw)}{sent}</p> : null}
+      {result ? <StartReport result={result} /> : null}
       {status === 'uncertain' && <p className={css.progressNote}>{t('progressUncertainNote')}</p>}
       {status === 'failed' && <p className={css.progressNote}>{t('progressFailedNote')}</p>}
-      {completed.length > 0 && !compact && (
+      {done.length > 0 && !compact && (
         <>
           <button type="button" className={css.progressToggle} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
             <IconChevronRightOutlineRegular size={12} className={css.progressChevron} />
-            {t(completed.length === 1 ? 'stepsOne' : 'stepsMany', { n: String(completed.length) })}
+            {t(done.length === 1 ? 'stepsOne' : 'stepsMany', { n: String(done.length) })}
           </button>
           {open && (
             <ul className={css.progressSteps}>
-              {completed.map((s) => (
-                <li key={s.stage}>
+              {done.map((s) => (
+                <li key={s.phase}>
                   <IconCheckOutlineRegular size={12} />
-                  <span>{tw(stageWords(s.stage, platform))}</span>
-                  {s.elapsedMs != null && <span className={css.progressElapsed}>{duration(s.elapsedMs)}</span>}
+                  <span>{tw(jobStepWords(s.phase, platform))}</span>
+                  <span className={css.progressElapsed}>{duration(s.ms)}</span>
                 </li>
               ))}
             </ul>
           )}
         </>
       )}
-      {(status === 'failed' || status === 'uncertain') && operation.error != null && !compact && <Refusal error={operation.error} labels={refusal} compact />}
+      {(status === 'failed' || status === 'uncertain') && !compact && !quietError && <Refusal error={machineJobError(job)} labels={refusal} compact />}
       {(status === 'failed' || status === 'uncertain') && !compact && failedAction ? <p className={css.progressNote}>{failedAction}</p> : null}
     </section>
+  )
+}
+
+/**
+ * A running machine job in a row's state cell (the Machines board): its bar and
+ * Stop on one line, the step in words as the tip. Nothing once it has ended.
+ */
+export function MachineJobBar({ name }: { name: string }): ReactNode {
+  const { t, tw, api } = useMachinesContext()
+  const job = useMachineJobOf(api, name)
+  const platform = useJobPlatform(job)
+  if (!job || job.ended) return null
+  const title = tw(jobTitleWords(job))
+  const { pct, fill } = machineJobPercent(job)
+  const blocked = machineStopBlocked(job)
+  return (
+    <span className={css.jobInline} data-machine-job={job.kind} title={`${title} · ${jobLine(job, platform, tw)}`}>
+      <ProgressBar className={css.jobInlineBar} percent={pct} fill={fill} muted={!!job.stopping} label={title} />
+      <StopIcon label={t('jobStopOf', { what: title })} blocked={blocked ? t(blocked) : null} stopping={!!job.stopping} stoppingLabel={t('jobStopping')} onStop={() => stopMachineJob(api, job.id)} />
+    </span>
   )
 }
 

@@ -9,6 +9,7 @@ import { ago, bytes } from '../files/format.ts'
 import type { Query } from '../files/use-query.ts'
 import type { Translate } from '../files/types.ts'
 import { useMachinesContext } from '../machines/context.tsx'
+import { useMachineJobs } from '../machines/machine-jobs.ts'
 import { canAddMachine, confirmsStart, downReason, machineOrder, machineState, otherBuildOf, recordOutdated, vmGone, workerDown, type AvailableView, type Creation, type MachineInfo } from '../machines/model.ts'
 import { StartWithBuildDialog, useMachineRun } from '../machines/parts.tsx'
 import { homeTabsSummary } from '../machines/HomeSandboxes.tsx'
@@ -22,15 +23,18 @@ import { setupDialog, useSetupStatus } from '../setup/store.ts'
 import { EmptyState } from '../files/States.tsx'
 import { Contained, FixContext, LoadError, Refusal, resolveFix, usePressGuard } from '../ui/index.tsx'
 import { isOverviewTab, type OverviewTab, type TabId } from './tabs.ts'
+import { HomeBuckets } from './Backups.tsx'
 import { StoreRows } from './StoreRows.tsx'
 import { ProjectTable } from './ProjectTable.tsx'
+import { InitList } from './InitProgress.tsx'
+import { useInits } from './inits.ts'
 import { ProjectFinderBar, useProjectFinder } from './ProjectFinder.tsx'
 import { projectMatches } from './project-list.ts'
 import { Board } from '../machines/Board.tsx'
 import { DoctorAction } from '../doctor/Doctor.tsx'
 import { projectDialog } from '../projects/dialog.ts'
 import { HomeHero, panelId } from './HomeHero.tsx'
-import { StoreMenu, type StoreActions } from './StoreCard.tsx'
+import { type StoreActions } from './StoreCard.tsx'
 import { compareNeeds, visibleFailures } from './home-notices.ts'
 import { buildsText, storeTrouble } from './HomeCards.tsx'
 import { Signal } from './Signal.tsx'
@@ -39,7 +43,6 @@ import { brokenWords, endedWords, failedAt, holderTab, inUseLine, jobEnd, movePu
 import { refusalLabels } from './parts.tsx'
 import type { StorageJob, StorageView, StoreRow } from './types.ts'
 import type { DoctorCount } from '../../shared/doctor.ts'
-import { usePeekOwner } from '../ui/peek-memory.ts'
 import css from './HomeOverview.module.css'
 import heroCss from './HomeHero.module.css'
 
@@ -59,6 +62,12 @@ export interface HomeOverviewProps {
   onNewStore: () => void
   /** Connect a database (a new PostgreSQL Store). */
   onConnect: () => void
+  /** Home › Buckets: Connect a bucket, and Disconnect one (confirmed). */
+  onConnectBucket: () => void
+  onEditBucket: (name: string) => void
+  onDisconnectBucket: (name: string) => void
+  /** A bucket listing answered: read the view again. */
+  onBucketsListed: () => void
   onNewMachine: () => void
   onNewSandbox?: (() => void) | undefined
   sandboxReason?: string | undefined
@@ -101,8 +110,10 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const { view, error, t, now, doctor, onRefresh } = props
   const fixes = useContext(FixContext)
   const mc = useMachinesContext()
+  // Add project jobs: a line each at the head of Projects, with its Stop (storage/inits.ts)
+  const inits = useInits(mc.api)
   const fleetRead = mc.useMachines((s) => s)
-  const startups = mc.useStartups((s) => s)
+  const machineJobs = useMachineJobs(mc.api)
   const fleet: AvailableView | null = fleetRead.data?.available ? fleetRead.data : null
   const creations = mc.useCreations ? mc.useCreations((all) => all) : EMPTY_CREATIONS
   // The boot mount (`setup/index.tsx`) already read the setup check to decide whether
@@ -115,9 +126,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const [showNeeds, setShowNeeds] = useState(false)
   // a Sandbox lives under its machine's Workspaces, not as a Home list of its own (page simplification, 2026-12-11)
   const tab: OverviewTab = props.tab === 'sandboxes' ? 'machines' : props.tab
-  // the tab whose row's Peek is open: kept mounted out of sight while another tab shows, so its Peek stays (ui/peek-memory.ts)
-  const peekTab = usePeekOwner('home')?.split('/')[1] ?? null
-  const kept = (key: string) => tab === key || peekTab === key
+  const kept = (key: string) => tab === key
   const setTab = (key: string) => { if (isOverviewTab(key)) props.onTab(key) }
   const finder = useProjectFinder()
   // Start with this build, asked from Home (a need, a project row's trouble): its confirm names the build and the Sandboxes it closes (#92)
@@ -125,7 +134,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const startRun = useMachineRun()
   const restart = (m: MachineInfo): Promise<unknown> => {
     if (confirmsStart(m)) { setStartBuild(m); return Promise.resolve() }
-    return mc.act({ kind: 'start', name: m.name, platform: m.platform })
+    return mc.act({ kind: 'start', name: m.name, platform: m.platform, background: true })
   }
   const startBuildDialog = startBuild ? <Contained><StartWithBuildDialog m={startBuild} run={startRun.run} onClose={() => setStartBuild(null)} /></Contained> : null
 
@@ -208,7 +217,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         // Stop <machine> beside it stays a press that names the machine (RV4 NOTE 14)
         action: { label: t('ovOpen'), run: () => props.onOpen(`machine:${m.name}`) },
         // a power action from the head asks a second press that names the machine (UI pass 3 F6): a stray click never stops it
-        secondary: { label: t('ovStopUnreachable', { machine: place(m.name) }), title: t('ovStopUnreachableTitle', { machine: place(m.name) }), confirm: t('ovStopConfirm', { machine: place(m.name) }), run: () => mc.act({ kind: 'stop', name: m.name }) },
+        secondary: { label: t('ovStopUnreachable', { machine: place(m.name) }), title: t('ovStopUnreachableTitle', { machine: place(m.name) }), confirm: t('ovStopConfirm', { machine: place(m.name) }), run: () => mc.act({ kind: 'stop', name: m.name, background: true }) },
       })
     } else if (vmGone(m)) {
       // its VM is gone (LayerFS `missing`, M FAIL 9): not "not answering", no Stop or Restart; LayerFS's fix is the one action
@@ -239,7 +248,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         detail: downReason(m, fleet?.live[m.name]) ?? mc.stateWord(look),
         action: { label: t('ovOpen'), run: () => props.onOpen(`machine:${m.name}`) },
       })
-    } else if (look.key === 'stopped' && m.stores.length > 0 && startups[m.name]?.status !== 'running') {
+    } else if (look.key === 'stopped' && m.stores.length > 0 && !machineJobs.some((j) => j.name === m.name && !j.ended && j.kind !== 'load-image')) {
       needs.push({
         key: `stopped:${m.name}`, tone: 'warning',
         title: <Link onClick={() => props.onOpen(`machine:${m.name}`)}>{t('ovMachineStoppedStores', { machine: place(m.name), stores: m.stores.join(', ') })}</Link>,
@@ -298,6 +307,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
   const summary = homeTabsSummary(fleet, creations, mc.t)
   const projectsTab = tabWithWarnings({ key: 'projects', label: t('ovProjects'), total: searching ? t('ovCountOf', { n: projectsShown, total: projectCount }) : projectCount, warnings: projectWarnings, t: mc.t, unit: 'projects' })
   const storesTab = tabWithWarnings({ key: 'stores', label: t('ovStores'), total: stores.length, warnings: storeWarnings, t: mc.t, unit: 'stores' })
+  const bucketsTab = tabWithWarnings({ key: 'buckets', label: t('ovBuckets'), total: view.buckets?.length ?? 0, warnings: [], t: mc.t })
   const machinesTab = tabWithWarnings({ key: 'machines', label: t('ovMachines'), total: fleet ? machines.length : '—', warnings: [...summary.machineWarnings, ...summary.sandboxWarnings], t: mc.t, unit: 'machines' })
   const machineReason = !fleet ? t(fleetRead.status === 'error' || fleetRead.data?.available === false ? 'addFleetUnavailable' : 'readingMachines')
     : canAddMachine(fleet.platforms) ? undefined : t('addNoMachinePlatform')
@@ -312,12 +322,9 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         <DoctorAction api={mc.api} t={mc.doctorT} target="host" label={mc.doctorT('diagnoseHost')} className={heroCss.actionButton} />
       </>
     )
-     : tab === 'stores' ? <span className={heroCss.storeActions} ref={setStoreActionsHost} /> : null
-  // A Store row's menu on the board: the Store card's own menu (a PostgreSQL Store's checks from this machine).
-  const storeMenuOn = (machine: string) => ({ name }: { name: string }) => {
-    const s = stores.find((x) => x.name === name)
-    return s ? <StoreMenu store={s} on={props.actionsFor(s)} t={t} machine={s.kind === 'postgresql' ? machine : undefined} /> : null
-  }
+     : tab === 'stores' ? <span className={heroCss.storeActions} ref={setStoreActionsHost} />
+     : tab === 'buckets' && view.buckets?.length ? <Button variant="outline" size="sm" className={heroCss.actionButton} icon={plus} onClick={props.onConnectBucket} data-connect-bucket>{t('bkConnect')}</Button>
+     : null
   const checked = doctor.data?.at ? t('ovChecked', { ago: ago(doctor.data.at, now, t as Translate) }) : null
   const rt = setup?.runtime
   const runtimeWarning = rt && !rt.ok ? (
@@ -365,6 +372,7 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
             projectsTab,
             storesTab,
             machinesTab,
+            bucketsTab,
           ]}
           titleAside={dockerBlock && (
           <button type="button" className={heroCss.dockerNotice} aria-expanded={dockerExpanded}
@@ -400,12 +408,13 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
       {/* ---------- 1. projects, each with its Store and machines ---------- */}
       {kept('projects') ? (
         <section id={panelId('projects')} role="tabpanel" hidden={tab !== 'projects' || undefined} className={css.section} aria-label={t('ovProjects')}>
-          {projectCount === 0 ? (
+          {projectCount === 0 && inits.length === 0 ? (
             <EmptyState title={t('ovNoProjects')}
               action={<Button variant="primary" size="sm" icon={<IconPlusOutlineRegular size={12} />} onClick={newProject}>{t('newProject')}</Button>} />
           ) : (
             <>
               {tab === 'projects' && <ProjectFinderBar finder={finder} t={t} />}
+              <InitList api={mc.api} jobs={inits} t={t} showStore onOpen={(key) => props.onOpen(`project:${key}` as TabId)} />
               <ProjectTable api={mc.api} now={now} tick={props.refreshKey} query={finder.query} flip={finder.flip} stores={stores} view={view} fleet={fleet} t={t} jobs={runningJobs} place={place} onOpen={props.onOpen} onRemove={props.onRemoveProject}
               onRestart={restart}
               onOpenWorkspace={(m) => { openWorkspaceAt(m.sandbox.name, m.ws); mc.go({ kind: 'sandbox', machine: m.sandbox.machine ?? '', name: m.sandbox.name, tab: 'terminals' }) }} />
@@ -435,10 +444,17 @@ export function HomeOverview(props: HomeOverviewProps): ReactNode {
         </section>
       ) : null}
 
+      {/* ---------- 4. buckets: each connected bucket (files, linked Stores, last listed) ---------- */}
+      {kept('buckets') ? (
+        <section id={panelId('buckets')} role="tabpanel" hidden={tab !== 'buckets' || undefined} className={css.section} aria-label={t('ovBuckets')}>
+          <HomeBuckets view={view} api={mc.api} t={t} now={now} onConnect={props.onConnectBucket} onEdit={props.onEditBucket} onDisconnect={props.onDisconnectBucket} onListed={props.onBucketsListed} onOpen={(name) => props.onOpen(`bucket:${name}`)} />
+        </section>
+      ) : null}
+
       {/* ---------- 3. machines: the board, each over its Stores and Sandboxes ---------- */}
       {kept('machines') ? (
         <section id={panelId('machines')} role="tabpanel" hidden={tab !== 'machines' || undefined} className={css.section} aria-label={t('ovMachines')}>
-          <Board go={mc.go} onAddStore={props.onAddStore} storeMenu={storeMenuOn} peekId="home/machines" />
+          <Board go={mc.go} />
         </section>
       ) : null}
 

@@ -23,20 +23,6 @@ const SB_AS = 't5-sb'
 const item = (page, ws) => page.locator(`[data-ws-item="${SB}:${ws}"]`)
 const pane = (page, ws) => page.locator(`[data-ws-pane="${SB}:${ws}"]`)
 
-/** The DSH sidebar in LayerFS view, with t5-site's conversations unfolded. */
-async function sidebar(page, h) {
-  await h.dismiss()
-  const lfs = page.getByRole('button', { name: 'Show LayerFS projects' })
-  if (await lfs.isVisible().catch(() => false)) { await lfs.click(); await h.wait(1500) }
-  const list = page.getByRole('region', { name: 'LayerFS Projects' })
-  const row = list.getByText('t5 greet', { exact: true })
-  if (!(await row.first().isVisible().catch(() => false))) {
-    await list.getByRole('button', { name: 'Toggle conversations in t5-site' }).first().click()
-    await row.first().waitFor({ timeout: 15000 })
-  }
-  return row.first()
-}
-
 /** The project page's History tab with Branch `name` selected (its newest Commit in the inspector). */
 async function history(page, h, name) {
   await h.jump('t5-site')
@@ -49,7 +35,6 @@ async function history(page, h, name) {
 /** `t5 greet`'s Trajectory with turn `n`'s Turn checkpoint open in the inspector. */
 async function checkpoint(page, h, n) {
   await h.session(SESSION)
-  await sidebar(page, h)
   await h.tab('Trajectory')
   await page.getByRole('button', { name: new RegExp(`^CHECKPOINT Turn checkpoint dsh turn ${n}\\b`) }).first().click({ timeout: 20000 })
   await page.locator('[data-checkpoint-fork]').first().waitFor({ timeout: 15000 })
@@ -96,11 +81,11 @@ async function split(page, h, view) {
 
 export default [
   // New project: t5-site in Store tutorial on docker (cancelled; the "already has a project" line,
-  // there because the run made t5-site, is hidden for the picture)
+  // there because the run made t5-site, is hidden for the picture). The guide's picture is cut above
+  // the dialog's footer (Cancel, Create).
   { file: 't5-01-new-project', run: async (page, h) => {
-    await h.session(SESSION)
-    await sidebar(page, h)
-    await page.getByRole('button', { name: 'New session or project' }).first().click()
+    await h.home()
+    await page.locator('header[aria-label="Home navigation"]').getByRole('button', { name: 'Add' }).click()
     await page.getByRole('menuitem', { name: 'New project' }).click()
     const d = page.getByRole('dialog', { name: 'New project' })
     await d.getByRole('textbox', { name: 'Name', exact: true }).fill('t5-site')
@@ -114,21 +99,9 @@ export default [
     })
     await page.mouse.move(2, 600)
   }, clip: (p) => p.getByRole('dialog', { name: 'New project' }), pad: 16 },
-  // the sidebar: the session row's ⋯ menu, with Fork (closed unpicked)
-  { file: 't5-02-row-fork', size: '1100x700', run: async (page, h) => {
-    await h.session(SESSION)
-    const row = await sidebar(page, h)
-    await row.hover()
-    await h.wait(400)
-    await page.getByRole('button', { name: 'More actions for t5 greet' }).first().click()
-    await page.getByRole('menuitem', { name: 'Fork' }).waitFor({ timeout: 10000 })
-    await page.getByRole('menuitem', { name: 'Fork' }).hover()
-    await h.wait(600)
-  } },
   // the fork's Files tab: greet.py as the fork's turn left it (Session b381426)
   { file: 't5-03-fork-files', run: async (page, h) => {
     await h.session(FORK)
-    await sidebar(page, h)
     await h.tab('Files')
     await page.getByRole('treeitem', { name: /greet\.py/ }).first().click({ timeout: 20000 }).catch(async () => {
       await page.getByText('greet.py', { exact: true }).first().click()

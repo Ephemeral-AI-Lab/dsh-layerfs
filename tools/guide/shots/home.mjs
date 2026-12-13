@@ -1,6 +1,6 @@
 // Shots for docs/guide/home.md: Center's Home page (its tabs, the LayerFS × DSH head card) and the nav bar
 // every Center page shares. Taken on 3080's own home, read only: nothing here creates, starts or removes
-// anything (menus and Peeks are opened, never an item in them).
+// anything (menus are opened, never an item in them).
 // One page serves every shot in a run, so each shot sets the tab it needs instead of assuming it.
 // The examples: project tutorial/tiny-site (sessions, a Workspace), Store hostmode-demo (SQLite, kept by the
 // owner), Store lab (PostgreSQL), machine docker, project hostmode-demo/notes for the nav bar.
@@ -11,24 +11,17 @@ const tools = (p) => hero(p).getByRole('group')
 const tabs = (p) => p.locator('[class*=HomeHero_tabList][role=tablist]')
 const tabActions = (p) => p.locator('[class*=HomeHero_actions]')
 const homeTab = (p, name) => tabs(p).getByRole('tab', { name: new RegExp(`^${name}\\b`) })
-const PROJECT = 'tutorial/tiny-site'
+// GUIDE_PROJECT: the project of the Projects-row shots (home-add-menu, home-projects-row, home-project-menu);
+// the guide's fixture uses guide-notes/handbook, whose Sessions list holds the fixture session.
+const PROJECT = process.env.GUIDE_PROJECT ?? 'tutorial/tiny-site'
+const [STORE, NAME] = PROJECT.split('/')
 const projectRow = (p) => p.locator(`[data-project="${PROJECT}"] [role=row]`).first()
-const projectPeek = (p) => p.locator(`[data-project-peek="${PROJECT}"]`)
 
-/** Home, on one of its tabs (Projects, Stores or Machines), with no Peek open. */
+/** Home, on one of its tabs (Projects, Stores, Machines or Buckets). */
 async function homeOn(page, h, name) {
   await h.home()
   await homeTab(page, name).click()
   await h.wait(1500)
-  const close = page.locator('[data-project-peek], [data-store-peek], [data-machine-peek]').getByRole('button', { name: 'Close', exact: true })
-  if (await close.count()) { await close.first().click(); await h.wait(500) }
-}
-
-/** Press a row so its Peek (ui/Peek.tsx) opens, unless it is open already. */
-async function peek(row, panel) {
-  await row.scrollIntoViewIfNeeded()
-  if (!(await panel.count())) await row.click({ position: { x: 420, y: 16 } })
-  await panel.waitFor({ timeout: 15000 })
 }
 
 /** The project page the nav bar shots stand on: Home › Stores › hostmode-demo › notes. */
@@ -162,17 +155,16 @@ export default [
     file: 'home-projects-row',
     run: async (page, h) => {
       await homeOn(page, h, 'Projects')
-      await peek(projectRow(page), projectPeek(page))
-      await projectPeek(page).getByRole('region', { name: 'Sessions' }).getByRole('button').first().waitFor({ timeout: 15000 }).catch(() => {})
-      await h.wait(2500)
+      await projectRow(page).scrollIntoViewIfNeeded()
+      await h.wait(2000)
     },
+    clip: (p) => projectRow(p),
+    pad: 20,
     callouts: [
       (p) => projectRow(p),
-      (p) => projectRow(p).getByRole('button', { name: 'tiny-site', exact: true }),
-      (p) => projectRow(p).getByRole('button', { name: 'tutorial', exact: true }),
+      (p) => projectRow(p).getByRole('button', { name: NAME, exact: true }),
+      (p) => projectRow(p).getByRole('button', { name: STORE, exact: true }),
       (p) => projectRow(p).getByRole('cell').nth(2),
-      (p) => projectPeek(p).getByRole('region', { name: 'Sessions' }),
-      (p) => projectPeek(p).getByRole('region', { name: 'Workspaces' }),
     ],
   },
   {
@@ -180,34 +172,20 @@ export default [
     run: async (page, h) => {
       await homeOn(page, h, 'Projects')
       await projectRow(page).scrollIntoViewIfNeeded()
-      await projectRow(page).getByRole('button', { name: 'tiny-site actions' }).click()
+      await projectRow(page).getByRole('button', { name: `${NAME} actions` }).click()
       await page.getByRole('menu').first().waitFor(); await h.wait(600)
     },
     callouts: [(p) => p.getByRole('menu').first()],
   },
   {
-    file: 'home-stores',
+    // tall enough that the first SQLite row shows under the PostgreSQL rows (the list is in activity order)
+    file: 'home-stores', size: '1440x1600',
     run: async (page, h) => { await homeOn(page, h, 'Stores'); await page.locator('[data-store="hostmode-demo"]').waitFor({ timeout: 20000 }); await h.wait(1500) },
     callouts: [
       (p) => tabActions(p).getByRole('button', { name: 'New Store' }),
       (p) => tabActions(p).getByRole('button', { name: 'Connect a database' }),
       (p) => p.locator('li[data-kind=postgresql]').first(),
       (p) => p.locator('li[data-kind=sqlite]').first(),
-    ],
-  },
-  {
-    // the SQLite Store's Peek (the file name is older than the one list of both kinds)
-    file: 'home-stores-pg',
-    run: async (page, h) => {
-      await homeOn(page, h, 'Stores')
-      const row = page.locator('[data-store="hostmode-demo"] [role=row]').first()
-      await peek(row, page.locator('[data-store-peek="hostmode-demo"]'))
-      await h.wait(2000)
-    },
-    callouts: [
-      (p) => p.locator('[data-store="hostmode-demo"] [role=row]').first().getByRole('button', { name: 'hostmode-demo', exact: true }),
-      (p) => p.locator('[data-store-peek="hostmode-demo"]'),
-      (p) => p.locator('[data-store-peek="hostmode-demo"] [data-peek-actions]'),
     ],
   },
   {
@@ -226,15 +204,13 @@ export default [
     ],
   },
   {
-    file: 'home-machine-peek',
-    run: async (page, h) => {
-      await homeOn(page, h, 'Machines'); await h.see('Docker · Linux namespaces')
-      await peek(page.locator('[data-machine="docker"] [role=row]').first(), page.locator('[data-machine-peek="docker"]')); await h.wait(2500)
-    },
+    file: 'home-buckets',
+    run: async (page, h) => { await homeOn(page, h, 'Buckets'); await page.locator('[data-bucket-row]').first().waitFor({ timeout: 15000 }); await h.wait(4000) },
     callouts: [
-      (p) => p.locator('[data-machine="docker"] [role=row]').first(),
-      (p) => p.locator('[data-machine-peek="docker"]'),
-      (p) => p.locator('[data-machine-peek="docker"]').getByRole('button', { name: 'Add Store' }),
+      (p) => tabActions(p).getByRole('button', { name: 'Connect bucket' }),
+      (p) => p.locator('[data-bucket-row]').first(),
+      (p) => p.locator('[data-bucket-row]').first().locator('[data-bucket-check]'),
+      (p) => p.locator('[data-bucket-row]').first().getByRole('button', { name: /^Actions for / }),
     ],
   },
   {

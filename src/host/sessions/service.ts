@@ -707,6 +707,21 @@ export class LayerfsSessions extends Service {
     }, run)
   }
 
+  /**
+   * Host calls a person made for a conversation from its Workspaces tab (`host.<kind>`,
+   * e.g. a mount): they run as the conversation's root (`dsh_<root>`), so LayerFS records
+   * the Workspace as its agent's. A session dsh does not know is refused.
+   */
+  async forSession<T>(sessionId: string, project: string, kind: string, run: () => Promise<T>): Promise<T> {
+    if (typeof sessionId !== 'string' || !/^[A-Za-z0-9._-]{1,200}$/.test(sessionId)) throw Object.assign(new Error('Name the conversation.'), { status: 400, code: 'InvalidInput' })
+    const root = await this.resolveRoot(sessionId)
+    // a conversation DSH has loaded, or one whose log is stored (a person mounts from its open tab)
+    const known = !!(this.ctx.get('sessions' as never) as any)?.get?.(root)
+      || !!await Promise.resolve(localPersistence(this.ctx)?.stat?.(root)).catch(() => undefined)
+    if (!known) throw Object.assign(new Error(`No conversation ${sessionId}.`), { status: 404, code: 'NotFound' })
+    return this.hostOperation(root, project, kind, undefined, run)
+  }
+
   /** One host call in `sessionId`'s trace context, answering its value and the receipt id of its successful `operation` call. */
   private async tracedCall<T>(sessionId: string, project: string, operation: string, run: () => Promise<T>): Promise<{ value: T, receipt?: string }> {
     let receipt: string | undefined

@@ -172,7 +172,7 @@ Two parts: this plugin, and a LayerFS runtime built from the tip of LayerFS
 The plugin pins no LayerFS version; it runs the runtime you pin. To have an agent do
 all of this, give it the prompt in [Install with an agent](#install-with-an-agent).
 
-### 1. The plugin (Node ≥ 24, DSH 0.2.2-rc.1)
+### 1. The plugin (Node ≥ 24.22.3, DSH 0.3.0-rc.1)
 
 `lib/` is not committed, so build after cloning; the `@deepseek-ai` packages come
 from the public npm registry.

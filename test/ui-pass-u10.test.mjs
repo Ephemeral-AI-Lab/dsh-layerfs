@@ -305,9 +305,6 @@ test('add-on 6: an unreadable machine record: no Add Store or New Sandbox, hones
   assert.equal(M.mm.unreportedDiskKey({ name: 'x', platform: 'lima', state: 'stopped' }), 'diskWhileStopped')
   assert.equal(M.mm.unreportedDiskKey({ name: 'x', platform: 'lima', state: 'ready' }), 'diskUnreported')
   assert.equal(M.mm.unreportedDiskKey({ name: 'x', platform: 'lima', state: 'broken', reason: 'unreachable' }), 'diskUnreported', 'not "while stopped" for a machine that is not stopped')
-  const board = src('src/client/machines/Board.tsx')
-  assert.match(board, /const noUse = unreadableRecord\(m\) \? t\('recordUnreadableNoRemove'\) : null/)
-  assert.equal(board.match(/disabled=\{[^}]*noUse !== null\}/g)?.length, 2, 'Add Store and New Sandbox, with the reason Remove gives')
   assert.match(src('src/client/machines/Spec.tsx'), /unreadable \? t\('readinessRecordUnreadable'\)/)
   for (const lang of ['en', 'zh']) for (const k of ['diskRecordUnreadable', 'readinessRecordUnreadable']) assert.ok(M.machineLocales[lang][k], `${lang}.${k}`)
   // the Doctor's rows follow the records: a doctor that answered reads the tree again

@@ -88,7 +88,6 @@
 }
 .head:focus-within .menuCell,
 .head:focus-within .copy,
-.head[data-peeked] .menuCell,
 .menuCell:has([aria-expanded='true']),
 .copy:focus-visible {
   opacity: 1;
@@ -614,18 +613,9 @@
   gap: 12px;
   cursor: inherit;
 }
-/* the row whose Peek is open */
-.rows > .row:has(> .head[data-peeked]),
-.rows > .row:has(> .head[data-peeked]):hover {
-  background: var(--dsw-alias-interactive-bg-active);
-}
 .head[data-kind]:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-alias-link);
   outline-offset: -2px;
-}
-/* a running backup or move, at the top of a Store's Peek */
-.peekJob {
-  min-width: 0;
 }
 .menuCell {
   display: inline-flex;
@@ -787,18 +777,6 @@
 /* glyph · name · words · end · × */
 
 /* glyph · name · Sandboxes · size */
-
-.lineGlyph {
-  position: relative;
-}
-.lineGlyph > .iconDot {
-  position: absolute;
-  inset-inline-end: -3px;
-  bottom: -3px;
-}
-.lineGlyph > .iconDot[data-state] {
-  --halo: 0 0 0 1.5px var(--dsw-alias-settings-card-fill);
-}
 
 /* narrow: the panel's columns stack */
 

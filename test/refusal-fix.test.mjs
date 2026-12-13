@@ -20,6 +20,7 @@ process.on('exit', () => rmSync(out, { recursive: true, force: true }))
 
 test('each runnable fix line makes the host call of the page\'s own button', async () => {
   const sent = []
+  // a machine job answers its job; this host answers none, so the fix does not wait
   const api = { call: async (...a) => { sent.push(a); return {} }, op: async (...a) => { sent.push(['op', ...a]); return {} } }
   for (const line of [
     'layerfs machine start dev', 'layerfs machine stop dev', 'layerfs machine stop dev && layerfs machine start dev',
@@ -28,18 +29,18 @@ test('each runnable fix line makes the host call of the page\'s own button', asy
     'layerfs store remove nokind', 'layerfs sandbox remove lfs-1a2b3c4d-box',
   ]) await M.fixCall(api, M.runnableFix(line))
   assert.deepEqual(sent, [
-    ['POST', '/api/machines/dev/start', {}],
-    ['POST', '/api/machines/dev/stop', {}],
-    ['POST', '/api/machines/dev/restart', {}],
+    ['POST', '/api/machine-jobs', { kind: 'start', name: 'dev', input: {} }],
+    ['POST', '/api/machine-jobs', { kind: 'stop', name: 'dev', input: {} }],
+    ['POST', '/api/machine-jobs', { kind: 'start', name: 'dev', input: { restart: true } }],
     ['POST', '/api/machines/dev/prune-images', { unused: true }],
     ['POST', '/api/stores/shop/compact', {}],
     ['DELETE', '/api/projects/shop%2Fweb'],
     ['op', 'setup.init'],
-    ['DELETE', '/api/machines/old'],
+    ['POST', '/api/machine-jobs', { kind: 'remove', name: 'old', input: {} }],
     ['DELETE', '/api/stores/nokind?confirm=nokind'],
-    ['DELETE', '/api/sandboxes/lfs-1a2b3c4d-box'],
+    ['POST', '/api/sandbox-removes', { name: 'lfs-1a2b3c4d-box', force: false }],
   ])
-  // backups are turned off: a backup line stays a tip to copy, never a button
+  // a backup line stays a tip to copy, never a button (backups run from the Store page)
   for (const line of ['layerfs backup create shop r2', 'layerfs backup connect bk https://h/b --access-key K --key-stdin']) assert.equal(M.runnableFix(line), null, line)
 })
 
@@ -72,4 +73,30 @@ test('the CUT fixes: docker\'s doctor runs, a record without vm_name is removed;
   await M.fixCall({ call: async (...a) => { calls.push(a) } }, { kind: 'attach', store: 'pg', machine: 'docker' })
   assert.deepEqual(calls, [['POST', '/api/stores/pg/attach', { machines: ['docker'] }]])
   for (const fix of [{ kind: 'connection', store: 'pg' }, { kind: 'doctor', machine: 'docker' }]) await assert.rejects(M.fixCall({ call: async () => assert.fail('no call'), op: async () => assert.fail('no op') }, fix))
+})
+
+// docs/specs/progress-and-stop.md §5 item 3: the fix button's prune and attach are host calls (their bar and Stop under the button)
+test('a prune or an attach fix sends its host call id; the other fixes do not take one; a refused attach is the fix\'s refusal', async () => {
+  const sent = []
+  const api = { call: async (...a) => { sent.push(a); return a[1].endsWith('/attach') ? { results: [{ machine: 'docker', ok: true }] } : {} } }
+  await M.fixCall(api, { kind: 'prune', machine: 'dev' }, 'c-fix-1')
+  await M.fixCall(api, { kind: 'attach', store: 'pg', machine: 'docker' }, 'c-fix-2')
+  await M.fixCall(api, { kind: 'compact', store: 'shop' }, 'c-fix-3')
+  assert.deepEqual(sent, [
+    ['POST', '/api/machines/dev/prune-images', { unused: true, call: 'c-fix-1' }],
+    ['POST', '/api/stores/pg/attach', { machines: ['docker'], call: 'c-fix-2' }],
+    ['POST', '/api/stores/shop/compact', {}],
+  ])
+  const refused = { call: async () => ({ results: [{ machine: 'docker', ok: false, error: { code: 'Unreachable', message: 'docker cannot reach pg' } }] }) }
+  await assert.rejects(M.fixCall(refused, { kind: 'attach', store: 'pg', machine: 'docker' }), (e) => e.code === 'Unreachable' && e.message === 'docker cannot reach pg')
+})
+
+test('a fix the page stopped is not done: it throws Stopped, and a chain runs nothing after it', async () => {
+  const sent = []
+  const api = { call: async (...a) => { sent.push(a); return a[1].endsWith('/prune-images') ? { stopped: true } : {} } }
+  await assert.rejects(M.fixCall(api, { kind: 'prune', machine: 'dev' }, 'c-fix-4'), (e) => e.code === 'Stopped')
+  await assert.rejects(M.fixCall(api, { kind: 'chain', steps: [{ kind: 'prune', machine: 'dev' }, { kind: 'compact', store: 'shop' }] }), (e) => e.code === 'Stopped')
+  assert.deepEqual(sent.map((a) => a[1]), ['/api/machines/dev/prune-images', '/api/machines/dev/prune-images'], 'compact never ran')
+  const ui = (await import('node:fs')).readFileSync(join(root, 'src/client/ui/index.tsx'), 'utf8')
+  assert.match(ui, /setFailed\(\(error as \{ code\?: unknown \} \| null\)\?\.code === 'Stopped' \? null : error\)/, 'FixAction shows no refusal for a stopped step')
 })

@@ -1,9 +1,11 @@
-// Image copies to a machine in the background (src/host/routes/image-loads.ts,
-// Machines.loadImage): `POST /api/machines/:id/load-image { image }` answers 202
-// with the queued copy, `image-load { load }` events through the copy's phases,
-// a copy of the same image already running answered instead of a second one,
-// a failed copy kept with its refusal until dismissed, 501 without machine.load_image;
-// and the Images tab's pure helpers (dockerRows, imageLabel, badgeHue, diskSegments, loadWords).
+// Image copies to a machine in the background, as machine jobs of kind
+// `load-image` (src/host/routes/machine-jobs.ts, Machines.admitJob):
+// `POST /api/machine-jobs { kind: 'load-image', name, input: { image } }` answers
+// 202 with the queued job, `machine-job { job }` events through the copy's
+// phases, a copy of the same image already running answered instead of a second
+// one, a failed copy kept with its refusal until dismissed, 501 without
+// machine.load_image; and the Images tab's pure helpers (dockerRows, imageLabel,
+// badgeHue, diskSegments, loadWords).
 //   node --test test/image-loads.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -31,6 +33,7 @@ class Refusal extends Error {
 
 const ID = `sha256:${'b'.repeat(64)}`
 const LOAD = { family: 'machine', call: 'load_image', args: [], options: [{ name: 'on_progress' }] }
+const copy = (image = ID) => ({ kind: 'load-image', name: 'docker', input: { image } })
 
 /** A fake home whose machine.load_image reports a copy and waits for `release()` (or `fail(error)`). */
 function fixture({ calls = [LOAD] } = {}) {
@@ -52,7 +55,7 @@ function fixture({ calls = [LOAD] } = {}) {
   const tick = () => new Promise((r) => setImmediate(r))
   return {
     loads,
-    events: () => t.events.filter((e) => e.type === 'image-load').map((e) => e.data.load),
+    events: () => t.events.filter((e) => e.type === 'machine-job').map((e) => e.data.job),
     http: (method, path, body) => R.handle(groups, { method, path, body }),
     release: async () => { await tick(); wait.resolve(); await tick(); await tick() },
     fail: async (error) => { await tick(); wait.reject(error); await tick(); await tick() },
@@ -60,50 +63,50 @@ function fixture({ calls = [LOAD] } = {}) {
   }
 }
 
-test('load-image: 202 with the queued copy, one copy per image while it runs, events to done, then gone', async () => {
+test('load-image: 202 with the queued job, one copy per image while it runs, events to done', async () => {
   const f = fixture()
   try {
-    const a = await f.http('POST', '/api/machines/docker/load-image', { image: ID })
+    const a = await f.http('POST', '/api/machine-jobs', copy())
     assert.equal(a.status, 202)
-    assert.match(a.body.load.id, /^l-[0-9a-z]+-[0-9a-f]{4}$/)
-    assert.deepEqual({ ...a.body.load, id: '', startedAt: 0, updatedAt: 0 }, { id: '', machine: 'docker', image: ID, phase: 'queued', startedAt: 0, updatedAt: 0 })
+    assert.match(a.body.job.id, /^m-[0-9a-z]+-[0-9a-f]{4}$/)
+    assert.deepEqual([a.body.job.kind, a.body.job.name, a.body.job.input, a.body.job.step, a.body.job.ended], ['load-image', 'docker', { image: ID }, 'queued', null])
     await new Promise((r) => setImmediate(r))
-    const again = await f.http('POST', '/api/machines/docker/load-image', { image: ID })
-    assert.equal(again.body.load.id, a.body.load.id, 'a running copy of the same image is answered, not started again')
+    const again = await f.http('POST', '/api/machine-jobs', copy())
+    assert.equal(again.body.job.id, a.body.job.id, 'a running copy of the same image is answered, not started again')
     assert.deepEqual(f.loads, [['docker', ID]])
-    assert.equal((await f.http('DELETE', `/api/image-loads/${a.body.load.id}`)).status, 409, 'a running copy is not dismissed')
-    const running = (await f.http('GET', '/api/image-loads')).body.loads
-    assert.deepEqual(running.map((l) => [l.phase, l.done, l.total]), [['send', 10, 100]], 'the list carries the copy\'s bytes')
+    assert.equal((await f.http('DELETE', `/api/machine-jobs/${a.body.job.id}`)).status, 409, 'a running copy is not dismissed')
+    const running = (await f.http('GET', '/api/machine-jobs')).body.jobs
+    assert.deepEqual(running.map((j) => [j.step, j.progress?.done, j.progress?.total]), [['send', 10, 100]], 'the list carries the copy\'s bytes')
     await f.release()
-    const phases = f.events().map((l) => l.phase)
-    assert.deepEqual([phases[0], phases[1], phases.at(-1)], ['queued', 'inspect', 'done'])
-    assert.deepEqual((await f.http('GET', '/api/image-loads')).body.loads, [])
+    const steps = f.events().map((j) => j.step)
+    assert.deepEqual([steps[0], steps[1], steps.at(-1)], ['queued', 'inspect', 'done'])
+    const done = (await f.http('GET', `/api/machine-jobs/${a.body.job.id}`)).body
+    assert.deepEqual([done.outcome, done.result], ['succeeded', { reused: false, dropped: 0 }])
   } finally { f.close() }
 })
 
 test('load-image: a failed copy keeps its refusal until dismissed; nothing is sent again', async () => {
   const f = fixture()
   try {
-    const a = (await f.http('POST', '/api/machines/docker/load-image', { image: ID })).body.load
+    const a = (await f.http('POST', '/api/machine-jobs', copy())).body.job
     await f.fail(new Refusal('NoSpace', 'not enough space', { need: 200, free: 50 }))
-    const listed = (await f.http('GET', '/api/image-loads')).body.loads
-    assert.deepEqual(listed.map((l) => [l.id, l.phase, l.error]), [[a.id, 'failed', { code: 'NoSpace', message: 'not enough space', detail: { need: 200, free: 50 } }]])
+    const listed = (await f.http('GET', '/api/machine-jobs')).body.jobs
+    assert.deepEqual(listed.map((j) => [j.id, j.step, j.error]), [[a.id, 'failed', { code: 'NoSpace', message: 'not enough space', detail: { need: 200, free: 50 }, transport: 'refusal' }]])
     assert.deepEqual(f.loads.length, 1)
-    assert.deepEqual((await f.http('DELETE', `/api/image-loads/${a.id}`)).body.loads, [])
+    assert.deepEqual((await f.http('DELETE', `/api/machine-jobs/${a.id}`)).body.jobs, [])
   } finally { f.close() }
 })
 
 test('load-image: 501 without machine.load_image, 400 without an image', async () => {
   const f = fixture({ calls: [] })
   try {
-    const r = await f.http('POST', '/api/machines/docker/load-image', { image: ID })
+    const r = await f.http('POST', '/api/machine-jobs', copy())
     assert.equal(r.status, 501)
     assert.deepEqual(f.loads, [])
     const g = fixture()
-    try { assert.equal((await g.http('POST', '/api/machines/docker/load-image', {})).status, 400) } finally { g.close() }
+    try { assert.equal((await g.http('POST', '/api/machine-jobs', { kind: 'load-image', name: 'docker', input: {} })).status, 400) } finally { g.close() }
   } finally { f.close() }
 })
-
 const view = (images) => ({ machine: 'docker', stage: 1, mode: 'images', free: 1000, ready: [{ id: 'r', size: 300, sandboxes: 2 }, { id: 's', size: 100, sandboxes: 0 }], docker: images === null ? null : { available: true, images } })
 const img = (name, usable = true, refs = [name]) => ({ id: `sha256:${name}`, name, refs, size: 10, need: 21, fits: true, usable, ...(usable ? {} : { reason: { kind: 'os', value: '' } }) })
 
@@ -118,11 +121,11 @@ test('dockerRows: usable first, unusable after, narrowed by any ref', () => {
 })
 
 test('loadWords and reasonWords: copy phases, a failure, an image with no OS', () => {
-  assert.deepEqual(loadWords({ phase: 'queued', machine: 'docker' }), { key: 'imgCopyQueued' })
-  assert.equal(loadWords({ phase: 'send', done: 1048576, total: 2097152, machine: 'docker' }).key, 'phaseCopyOf')
-  assert.equal(loadWords({ phase: 'unpack', machine: 'docker' }).key, 'phaseUnpack')
-  assert.equal(loadWords({ phase: 'failed', error: { code: 'Capacity', message: 'x', detail: { needed_bytes: 2, free_bytes: 1, path: null } }, machine: 'docker' }).key, 'imageNoSpace')
-  assert.deepEqual(loadWords({ phase: 'failed', error: { code: 'Weird', message: 'boom' }, machine: 'docker' }), { key: 'imgCopyFailed', values: { reason: 'boom' } })
+  assert.deepEqual(loadWords({ step: 'queued', name: 'docker' }), { key: 'imgCopyQueued' })
+  assert.equal(loadWords({ step: 'send', progress: { phase: 'send', done: 1048576, total: 2097152 }, name: 'docker' }).key, 'phaseCopyOf')
+  assert.equal(loadWords({ step: 'unpack', name: 'docker' }).key, 'phaseUnpack')
+  assert.equal(loadWords({ step: 'failed', error: { code: 'Capacity', message: 'x', detail: { needed_bytes: 2, free_bytes: 1, path: null } }, name: 'docker' }).key, 'imageNoSpace')
+  assert.deepEqual(loadWords({ step: 'failed', error: { code: 'Weird', message: 'boom' }, name: 'docker' }), { key: 'imgCopyFailed', values: { reason: 'boom' } })
   assert.deepEqual(reasonWords({ kind: 'os', value: '' }), { key: 'imageNoOs' })
   assert.deepEqual(reasonWords({ kind: 'os', value: 'windows' }), { key: 'imageOnlyOs', values: { os: 'windows' } })
 })

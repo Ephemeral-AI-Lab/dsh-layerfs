@@ -1,7 +1,7 @@
-<!-- source: 39847d57c813 -->
+<!-- source: 003bd5047261 -->
 # 日志
 
-> **位置：** `LayerFS › 日志` · **打开方式：** 主页上的 **日志**（Logs，在 LayerFS × DSH 面板里 **设置**（Settings）旁边；手机上在导航栏的 **⋯** 菜单里）；侧边栏里项目会话的 **⋯** › **显示 LayerFS 调用**（Show LayerFS calls）；调用详情里的 **此会话的调用**（Calls of this session）/ **带此标签的调用**（Calls with this tag）；轨迹检查器里的 **在日志中打开**（Open in Logs） · **源码：** 见文末
+> **位置：** `LayerFS › 日志` · **打开方式：** 主页上的 **日志**（Logs，在 LayerFS × DSH 面板里 **设置**（Settings）旁边；手机上在导航栏的 **⋯** 菜单里）；调用详情里的 **此会话的调用**（Calls of this session）/ **带此标签的调用**（Calls with this tag）；轨迹检查器里的 **在日志中打开**（Open in Logs） · **源码：** 见文末
 
 日志页按时间倒序列出这个 LayerFS 主目录上的每一次 LayerFS 调用：一行一个调用，写明确切的 CLI 命令、
 结果、保存了什么，以及是谁发起的。这个主目录的所有客户端都往同一份日志里写（DSH 和它的会话、
@@ -66,8 +66,7 @@ Claude Code 或 Codex 这类智能体、终端和脚本），所以想知道某�
 
 ![一个会话的日志页，仅写入](../img/logs-session.png)
 
-为一个会话打开时（侧边栏会话行上的 **显示 LayerFS 调用**（Show LayerFS calls），或调用详情里的
-**此会话的调用**（Calls of this session）），页面会清掉其他所有筛选，显示这个会话及其子智能体的调用
+为一个会话打开时（调用详情里的 **此会话的调用**（Calls of this session），或在调用者栏里选中一个会话），页面会清掉其他所有筛选，显示这个会话及其子智能体的调用
 （1，**显示全部调用** 可以去掉），读取和被拒绝的调用也都在。主机会略去它的后台读取（**已隐藏后台**，Background hidden）。
 一个已结束会话最新的调用往往是主机对它的读取，所以页面开始时可能显示 **最近的调用都是后台读取**（The latest calls are all background reads），
 附 **显示后台**（Show background）和 **加载更早的调用**（Load older calls）：打开 **仅写入**（Writes only）（2）
@@ -103,7 +102,7 @@ Claude Code 或 Codex 这类智能体、终端和脚本），所以想知道某�
 
 ## 变体
 
-- **为某个会话、调用或标签打开**（从侧边栏、调用详情或轨迹的 **在日志中打开**（Open in Logs）进来）：
+- **为某个会话、调用或标签打开**（从调用详情或轨迹的 **在日志中打开**（Open in Logs）进来）：
   其他所有筛选都被清掉，筛选块写明页面缩小到了什么范围。
 - **导入的会话：** 从另一台机器导入的会话在这个主目录的日志里没有记录：显示
   **这些调用不在本机的日志中**（These calls are not in this machine’s log）。

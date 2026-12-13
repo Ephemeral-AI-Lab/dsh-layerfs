@@ -4,6 +4,8 @@
  * committed Branches and disk space that remain unaffected, requires typing the
  * Sandbox name only when uncommitted changes exist or cannot be read, and offers
  * the `force` checkbox when commands are running (or refused InUse/Busy).
+ * Delete runs as the host's remove job (sandbox-removes.ts): while it runs the
+ * dialog shows its bar and Stop; a stopped delete leaves the Sandbox as it was.
  */
 import { useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '../ui/index.tsx'
@@ -14,6 +16,8 @@ import {
   type MachineInfo, type MachineSandbox, type SandboxActivity, type SandboxInfo, type Words,
 } from './model.ts'
 import { useClose, useMachineSandboxSpace, useSandboxActivity } from './Sandboxes.tsx'
+import { RemovalProgress } from './SandboxJobs.tsx'
+import { sandboxRemoveOf, stopSandboxRemove, useSandboxRemoves } from './sandbox-removes.ts'
 import { spaceSize } from './space.ts'
 import css from './machines.module.css'
 
@@ -151,7 +155,8 @@ export interface DeleteSandboxDialogProps {
 export function DeleteSandboxDialog({
   name, sandbox: givenSandbox, info, space: givenSpace, activity: givenActivity, closing: givenClosing, onClose, onDeleted,
 }: DeleteSandboxDialogProps): ReactNode {
-  const { t, tw, refusal, useMachines, readSandbox } = useMachinesContext()
+  const { t, tw, refusal, useMachines, readSandbox, api } = useMachinesContext()
+  const removal = sandboxRemoveOf(useSandboxRemoves(api), name)
   const listed = useMachines((s) => (s.data?.available ? s.data.sandboxes.find((b) => b.name === name) : undefined))
   const sb = givenSandbox ?? listed
   const machine = useMachines((s) => (s.data?.available && sb?.machine ? s.data.machines.find((m) => m.name === sb.machine) ?? null : null))
@@ -195,6 +200,8 @@ export function DeleteSandboxDialog({
 
   return (
     <ConfirmDialog
+      // the delete is a host job: Close never waits for it; it goes on in the Sandbox's row and the nav chip
+      closable
       onClose={onClose}
       title={t('delTitle', { name })}
       action={t('delAction')}
@@ -211,11 +218,14 @@ export function DeleteSandboxDialog({
           // an Unknown outcome is not a refusal to show here: the delete may have run, so the dialog closes and
           // the menu offers Read (a second press in the dialog would only have read, and closed as if deleted)
           if (err?.code === 'Unknown') return
+          // stopped: the Sandbox stays as it was
+          if (err?.code === 'Stopped') return
           setDialogError(e)
           throw e
         }
       }}
     >
+      {removal && <RemovalProgress r={removal} t={t} onStop={(id) => stopSandboxRemove(api, id)} />}
       <div className={css.consequences}>
         {/* nothing lost: the plain statement alone, not a red "Will be lost" list (2026-12-11) */}
         {plan.lose.every((item) => item.none) ? (

@@ -10,7 +10,7 @@
 //     focus moves into it on open and back to its toggle on close, and with no file
 //     open the empty view offers the tree;
 //  4. the Logs card layout keeps which client made each call;
-//  5. the guide's CLI map names no bucket page (backups are turned off).
+//  5. the guide's CLI map names Home › Buckets, the Back up dialog and the bucket page (phase 2).
 // Each test fails on 9a0306b and passes after the fix.
 //   node --test test/review-css-fixes.test.mjs
 import { test } from 'node:test'
@@ -237,9 +237,12 @@ test('Logs: the card layout keeps the client as a label in its meta line', () =>
 
 // ---------------------------------------------------------------- 5. guide
 
-test('guide: backups are turned off, so the CLI map names no bucket page, Buckets tab or Back up dialog', () => {
-  assert.equal(existsSync(join(root, 'docs/guide/bucket.md')), false)
-  assert.equal(existsSync(join(root, 'docs/guide/zh/bucket.md')), false)
-  assert.doesNotMatch(read('docs/guide/cli-map.md'), /Home › Buckets|Back up dialog|bucket\.md/)
-  assert.doesNotMatch(read('docs/guide/zh/cli-map.md'), /主页 › 存储桶|bucket\.md/)
+test('guide: the CLI map names Home › Buckets, the Back up dialog and the bucket page', () => {
+  assert.equal(existsSync(join(root, 'docs/guide/bucket.md')), true)
+  assert.equal(existsSync(join(root, 'docs/guide/zh/bucket.md')), true)
+  assert.match(read('docs/guide/cli-map.md'), /Home › Buckets/)
+  assert.match(read('docs/guide/cli-map.md'), /Back up dialog/)
+  assert.match(read('docs/guide/cli-map.md'), /\(\[bucket\.md\]\(bucket\.md\)\)/)
+  assert.match(read('docs/guide/cli-map.md'), /Restore as…/)
+  assert.match(read('docs/guide/zh/cli-map.md'), /主页 › 存储桶/)
 })

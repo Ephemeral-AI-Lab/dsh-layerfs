@@ -168,7 +168,7 @@ export const SWAP_FROM = 0.6
 const SWAP_MS = 120
 
 /**
- * New content in a frame that stays (the next item in an open Peek, another
+ * New content in a frame that stays (another
  * tab's panel, another Commit or step): a short settle from SWAP_FROM, never
  * from blank, and the last one wins when they come quickly.
  */

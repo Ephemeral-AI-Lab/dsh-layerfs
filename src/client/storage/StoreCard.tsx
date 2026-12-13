@@ -45,6 +45,16 @@ export interface StoreActions {
   attach: () => void
   /** PostgreSQL: detach a machine (refused while a Sandbox of the Store runs there). */
   detach: (machine: string) => void
+  /** SQLite: the Back up dialog (on a bucket; `fresh` when the link's file can't be written over), or Connect a bucket first when none is. */
+  backupTo?: ((bucket?: string, fresh?: boolean) => void) | undefined
+  /** SQLite: confirm, then replace the Store with a bucket's copy. */
+  restore?: ((bucket: string, file: string) => void) | undefined
+  /** SQLite, both sides changed: a new file in the bucket, or the copy as a new Store. */
+  keepBoth?: ((bucket: string, file: string) => void) | undefined
+  /** Connect a bucket, then back up to it. */
+  connectBucket?: (() => void) | undefined
+  /** Read the storage view again (a bucket listing answered). */
+  reload?: (() => void) | undefined
 }
 
 /** Where a Store is: its machine (the host machine too; opens it on Machines), or its PostgreSQL server. */
@@ -75,7 +85,9 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
         const run = (fn: () => void) => () => { close(); fn() }
         const compact = <MenuItemButton disabled={compactBlocked !== null} disabledReason={compactBlocked ?? undefined} onSelect={run(on.compact)}>{t('compactStore')}</MenuItemButton>
         // an older-format Store (#804): offered when its format or fix names store upgrade, never while a job holds it
-        const upgradeBlocked = runningJob || s.job ? t('storeNeedsOpFinish') : null
+        const upgradeBlocked = runningJob || s.job ? t('storeNeedsOpFinish') : s.adding ? t('storeAddingWait', { name: s.adding }) : null
+        // removing waits for the Store's job, or the project being added, to end
+        const removeBlocked = upgradeBlocked
         const upgrade = on.upgrade && canUpgrade(s, { upgrade: true }) ? <MenuItemButton disabled={upgradeBlocked !== null} disabledReason={upgradeBlocked ?? undefined} onSelect={run(on.upgrade)}>{t('upgradeStore')}</MenuItemButton> : null
         const open = onOpen ? <MenuItemButton onSelect={run(onOpen)}>{t('openStore', { name: s.name })}</MenuItemButton> : null
         return pg ? (
@@ -86,7 +98,7 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
             <MenuItemButton onSelect={run(on.attach)}>{t('rowAttachMachineMenu')}</MenuItemButton>
             {upgrade}
             {compact}
-            <MenuItemButton danger separatorBefore onSelect={run(on.disconnect)}>{t('disconnect')}</MenuItemButton>
+            <MenuItemButton danger separatorBefore disabled={removeBlocked !== null} disabledReason={removeBlocked ?? undefined} onSelect={run(on.disconnect)}>{t('disconnect')}</MenuItemButton>
           </>
         ) : (
           <>
@@ -94,7 +106,7 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
             {/* on this computer: Move to… on the Store page, Push to elsewhere; the same move, offered once */}
             {inHome(s)
               ? withMove
-                ? <MenuItemButton disabled={!canMove(s) || !!runningJob} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)} data-store-move>{t('ssMoveTo')}</MenuItemButton>
+                ? <MenuItemButton disabled={!canMove(s) || !!runningJob || !!s.adding} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)} data-store-move>{t('ssMoveTo')}</MenuItemButton>
                 : <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.push)}>{t('pushTo')}</MenuItemButton>
               : (
                 <>
@@ -102,9 +114,10 @@ export function StoreMenu({ store: s, on, t, runningJob, onOpen, withMove }: {
                   <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(on.move)}>{t('moveTo')}</MenuItemButton>
                 </>
               )}
+            {on.backupTo ? <MenuItemButton disabled={storeBlocked !== null} disabledReason={storeBlocked ?? undefined} onSelect={run(() => on.backupTo!())} data-store-menu-backup>{t('bkBackUpTo')}</MenuItemButton> : null}
             {upgrade}
             {compact}
-            <MenuItemButton danger separatorBefore onSelect={run(on.remove)}>{t('remove')}</MenuItemButton>
+            <MenuItemButton danger separatorBefore disabled={removeBlocked !== null} disabledReason={removeBlocked ?? undefined} onSelect={run(on.remove)}>{t('remove')}</MenuItemButton>
           </>
         )
       }}

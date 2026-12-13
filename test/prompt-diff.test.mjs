@@ -4,7 +4,8 @@
 //   node --test test/prompt-diff.test.mjs
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { foldSurface, deriveEventMessage } from '@deepseek-ai/dsh-session/surface'
+import { deriveEventMessage } from '@deepseek-ai/dsh-session'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import { buildTrajectory } from '../src/host/sessions/trace.ts'
 import {
   PROMPT_DIFF_MAX_BYTES, PROMPT_DIFF_MAX_LINES, promptChanges, promptDiff,

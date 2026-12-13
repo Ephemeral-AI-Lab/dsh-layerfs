@@ -1,12 +1,12 @@
-<!-- source: c3258de7d512 -->
+<!-- source: 0957bfc820e2 -->
 # Sandbox
 
-> **位置：** `LayerFS › 主页 › 机器 › <machine> › Workspace` · **打开方式：** 机器页的 **Workspace**（Workspaces）标签（Sandbox 没有自己的页面）、跳转到里的一个 Sandbox（**Sandbox**（Sandboxes）分组）或机器预览里的一个 Sandbox、项目或对话的工作区标签里的 **在机器页打开**（Open on machine page） · **源码：** 见文末
+> **位置：** `LayerFS › 主页 › 机器 › <machine> › Workspace` · **打开方式：** 机器页的 **Workspace**（Workspaces）标签（Sandbox 没有自己的页面）、跳转到里的一个 Sandbox（**Sandbox**（Sandboxes）分组）或 Sandbox 列表里的一个 Sandbox（一行或它的名称）、项目或对话的工作区标签里的 **在机器页打开**（Open on machine page） · **源码：** 见文末
 
 Sandbox 是一台机器上一个隔离的、用来运行命令的地方：它挂载 Workspace（把某个项目的一个分支作为文件夹），
 并在其中运行命令。Sandbox 不属于任何项目：任何项目的 Workspace 都可以挂载进来。Sandbox 都在它所在机器的
 **Workspace**（Workspaces）标签上：机器上的每个 Sandbox 是左侧列表里的一个标题，下面是它的 Workspace；
-右侧显示所选 Workspace 的终端、更改和文件。你在这里挂载 Workspace、在里面运行命令、查看并提交改动、
+右侧显示所选 Workspace 的终端、更改和文件。你在这里挂载 Workspace、在其中运行命令、查看并提交改动、
 卸载它，也在这里新建和删除 Sandbox。
 
 ## Workspace
@@ -17,30 +17,35 @@ Sandbox 是一台机器上一个隔离的、用来运行命令的地方：它挂
 |---|---|---|
 | 1 | **单个**（Single）/ **分屏**（Split） | 一次看一个 Workspace，或最多四个并排（[分屏](#split)）；按机器记在这个浏览器里。有两个 Workspace 之后才出现 |
 | 2 | **+** **挂载 Workspace**（Mount a Workspace） | 打开[挂载 Workspace](#mount-a-workspace)，不预选 Sandbox |
-| 3 | Sandbox 标题 | Sandbox 的图标、名称和状态（**就绪**（Ready）、**正在启动…**（Starting…）、**已停止**（Stopped）、**损坏**（Broken）、**失败**（Failed）），以及它的 ⋯（[Sandbox 菜单](#sandbox-menu)） |
-| 4 | Workspace 行 | 名称、分支；有未提交改动时显示 **n 个改动**（n changed），等待合并时显示 **!**；运行命令时显示一个圆点和正在运行的程序 |
-| 5 | 窗格头部 | 所选 Workspace 的名称和分支标签、**n 个改动**、**提交**（Commit，有改动后才出现）和它的 ⋯（[Workspace 菜单](#workspace-menu)） |
+| 3 | Sandbox 标题 | 一个折叠箭头、Sandbox 的图标（角上的圆点表示状态；未就绪时后面跟着状态文字：**正在启动…**（Starting…）、**已停止**（Stopped）、**损坏**（Broken）、**失败**（Failed））、名称，以及悬停时出现的 ⋯（[Sandbox 菜单](#sandbox-menu)） |
+| 4 | Workspace 行 | 名称、项目（列表跨多个项目时）、挂载后分支有了新提交时显示 **↗**，以及用琥珀色数字表示的未提交改动数（等待合并时显示 **!**）；运行命令时显示一个圆点和正在运行的程序。悬停（或聚焦）时显示它的卡片 |
+| 5 | 窗格头部 | 所选 Workspace 的名称、项目、分支（用它在历史里的泳道颜色；与名称相同时不显示）和它所基于的提交（挂载后分支有了新提交时为琥珀色并带 **已前进**（moved））、**提交**（Commit，有改动后才出现）和它的 ⋯（[Workspace 菜单](#workspace-menu)） |
 | 6 | **终端**（Terminal）· **更改**（Changes）· **文件**（Files） | 窗格的三个视图；每次选中 Workspace 时显示终端 |
 | 7 | 记录 | 在这里运行过的命令（本应用和智能体运行的），每条带时间、时长、**退出码 *n***（exit *n*）/ **成功**（ok）/ **已取消**（cancelled）、命令本身和输出 |
-| 8 | 提示符 | *folder* **$** **输入命令**（Type a command），旁边是 **键盘快捷键**（Keyboard shortcuts，?） |
+| 8 | 提示符 | **$** **输入命令**（Type a command），末尾是 **空闲**（Idle）/ **运行中**（Running）和 **键盘快捷键**（Keyboard shortcuts，?） |
 
-提示符下面是一行状态：**空闲**（Idle）或正在运行的命令；Workspace 占用时显示它的 **CPU** 和
-**内存**（Memory）；以及它的挂载文件夹（`workspaces/<name>`）。
+提示符末尾的 **空闲** / **运行中** 的提示里写着正在运行什么，以及 **CPU** 和 **内存**（Memory）。
 
-列表头部写着 **Workspace** *n*（这台机器上全部 Workspace 的数量）。每个 Sandbox 标题下面是它的
-Workspace，最新挂载的在前；一个都没有的 Sandbox 下面改为显示 **挂载 Workspace**。正在新建的 Sandbox 会立刻
+列表头部写着 **Workspace** *n*（这台机器上全部 Workspace 的数量）；超过六个时出现 **筛选工作区**（Filter
+Workspaces）输入框，按名称、项目和分支匹配。每个 Sandbox 标题下面是它的 Workspace，最新挂载的在前，可以折叠到
+只剩标题（附数量）。没有 Workspace 的就绪 Sandbox 以小块的形式放在列表下方的 **空闲的 Sandbox**（Idle Sandboxes）
+里，小块上的 **+** 在其中挂载一个 Workspace（悬停时出现它的 ⋯）。正在新建的 Sandbox 会立刻
 出现，显示 **正在启动…**；创建失败的仍占着位置，显示 **失败**、原因、**重试**（Retry）和 **忽略**（Dismiss）。
 LayerFS 仍然列出、但它的 Sandbox 已不再持有的 Workspace 显示 **当前未挂载**（Not mounted now）
 （它的 Store 在那里的 daemon 已经结束），附 **重试**，以及用来去掉它的 **卸载…**（Unmount…）。
 
+Workspace 行的卡片显示它的 **项目**（Project）、**分支**（Branch）、**提交**（Commit，附 **分支最新**，或挂载后
+分支有了新提交）、**改动**（Changes）、**挂载**（Mounted，何时、由谁挂载）和 **命令**（Commands，谁运行过、
+最后一次是何时）。
+
 没有 Sandbox 的机器显示 **还没有 Sandbox**（No Sandboxes yet），附 **在此新建 Sandbox**（New Sandbox here）；
-从 Sandbox 链接（跳转到、预览）进来时，会选中那个 Sandbox 最新的 Workspace 并标出它的标题。
+从 Sandbox 链接（跳转到、Sandbox 列表里的一行）进来时，会选中那个 Sandbox 最新的 Workspace 并标出它的标题。
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 列表 | 机器上的每个 Sandbox 和它的 Workspace | 点一行，或按 ↑/↓ → 切到那个 Workspace | `sandbox list` (读取，来自机器视图)，然后每个 Sandbox 一次 `sandbox get` (读取，每 15 秒一次，每次改动后再读一次) | 没有任何 Sandbox 持有 Workspace 时显示 **尚未挂载 Workspace。**（No Workspaces mounted yet.） |
-| Workspace 行 | 名称、分支（会话分支显示为它所属对话的标题）、**n 个改动**、正在运行的程序 | 悬停 → 它的句柄、分支，以及谁在那里运行过命令 | `sandbox get` (读取) | **当前未挂载**（Not mounted now） |
-| 窗格头部 | 名称、分支标签、**n 个改动**（→ 更改） | **提交** → [提交对话框](#commit-dialog) | `workspace commit` | 有改动后才显示 **提交**；Sandbox 无法连接时不可用，提示 **无法连接此 Sandbox，无法提交。**（The Sandbox can’t be reached, so nothing can be committed.）；提交后几秒内显示 **已提交 *id***（Committed *id*，或 **没有可提交的更改**（Nothing to commit）） |
+| 列表 | 机器上的每个 Sandbox 和它的 Workspace | 点一行，或按 ↑/↓（Home/End）→ 切到那个 Workspace；折叠箭头折叠一个 Sandbox | `sandbox list` (读取，来自机器视图)，然后每个 Sandbox 一次 `sandbox get` (读取，每 15 秒一次，每次改动后再读一次) | 没有任何 Sandbox 持有 Workspace 时显示 **尚未挂载 Workspace。**（No Workspaces mounted yet.）；**没有匹配的工作区**（No Workspace matches） |
+| Workspace 行 | 名称、项目、**↗**、改动数、正在运行的程序 | 悬停或聚焦 → 它的卡片 | `sandbox get` (读取)；还没打开过的 Workspace 的改动数：`workspace status` (读取，在后台，每次挂载一次) | **当前未挂载**（Not mounted now） |
+| 窗格头部 | 名称、项目、分支（按使用绑定之前的会话分支显示为它所属对话的标题）、提交、更改标签上的 **n** | **提交** → [提交对话框](#commit-dialog) | `workspace commit` | 有改动后才显示 **提交**；Sandbox 无法连接时不可用，提示 **无法连接此 Sandbox，无法提交。**（The Sandbox can’t be reached, so nothing can be committed.）；提交后几秒内显示 **已提交 *id***（Committed *id*，或 **没有可提交的更改**（Nothing to commit）） |
 | 终端 | 记录和提示符 | Enter 运行这一行；Shift+Enter 换行；↑/↓ 翻之前的命令；Ctrl+R 搜索它们；Tab 补全路径；Ctrl+C 取消正在运行的命令（或清空当前行）；Ctrl+L 清屏；命令上的 **再次运行**（Run again）；**展开另外 *n* 行输出**（Show *n* more lines of output） | `workspace exec`；Ctrl+C：`workspace cancel --exec` | 为空时显示 **运行一条命令，其输出会显示在这里**（Run a command; its output appears here）和几条入门命令；Sandbox 不应答时显示 **无法连接此 Sandbox，命令无法运行。**（The Sandbox can't be reached, so commands can't run.） |
 | **全部**（All）/ **智能体**（Agents）/ **我的**（Mine） | 记录里显示谁的命令；智能体在这里运行过命令后才出现 | 点击 → 切到那个筛选 | — | |
 
@@ -149,7 +154,7 @@ Sandbox）、**诊断**（Diagnose，运行这个 Sandbox 的诊断，`sandbox d
 |---|---|---|---|
 | **Sandbox** | 选一张卡片；**新建 Sandbox…** → [新建 Sandbox](#new-sandbox)，新 Sandbox 建好后会被选中 | 机器视图 (读取) | 还在新建的 Sandbox 显示 **正在等待 *name* 启动…**（Waiting for *name* to start…）；***name* 已不存在**（*name* is gone）/ ***name* 未能启动**（*name* did not start），附 **请在上方选择其他运行位置，或新建一个 Sandbox。**（Pick another place it runs above, or make a new Sandbox.） |
 | **项目**（Project） | 这个 Sandbox 所在机器能访问到其 Store 的任何项目（**选择项目**（Choose a project）） | 项目目录 (读取) | **其他机器上的 *n* 个 Store 无法挂载到这里。**（*n* Stores on other machines can’t be mounted here.）；***machine* 上没有 Store：请先在该机器上创建 Store。**（No Store is on *machine*: create a Store there first.） |
-| **分支**（Branch） | 项目的分支（**最近**（Recent）、**你的分支**（Your branches）、**会话分支（*n*）**（Session branches (*n*)）、**main（仅可分叉）**（main (fork only)））；选一个要分叉的分支时，会问 **分叉起点**（Fork from，**最新**（Latest）或粘贴一个 **Commit ID**（Commit id））和 **新分支名称**（New Branch name） | `branch list`、`branch get` (读取) | **main 不能直接挂载：将从它分叉出新分支。**（main is never mounted directly: a new Branch is forked from it.）；**新分支从 *branch* 的最新 Commit 开始。**（The new Branch starts at the head of *branch*.） |
+| **分支**（Branch） | 项目的分支（**最近**（Recent）、**你的分支**（Your branches）、**会话分支（*n*）**（Session branches (*n*)）：按使用绑定之前的会话的分支、**main（仅可分叉）**（main (fork only)））；选一个要分叉的分支时，会问 **分叉起点**（Fork from，**最新**（Latest）或粘贴一个 **Commit ID**（Commit id））和 **新分支名称**（New Branch name） | `branch list`、`branch get` (读取) | **main 不能直接挂载：将从它分叉出新分支。**（main is never mounted directly: a new Branch is forked from it.）；**新分支从 *branch* 的最新 Commit 开始。**（The new Branch starts at the head of *branch*.） |
 | **Workspace 名称（可选）**（Workspace name (optional)） | 给 Workspace 起个名字 | — | 名称已被占用时会标出 |
 | **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | 挂载它，然后在列表里选中它并聚焦它的提示符 | `workspace mount <project> <branch> --sandbox <sandbox> [--name]`（分叉时先 `branch fork`） | **请先选择分支**（Choose a Branch first）；**正在挂载…**（Mounting…）/ **正在分叉…**（Forking…）；Store 的 daemon 已满时：**Store *store* 在这个 Sandbox 中的 Workspace 已满**（Store *store* holds all the Workspaces it can in this Sandbox） |
 | **取消**（Cancel） | 关闭 | — | |
@@ -162,7 +167,7 @@ Sandbox）、**诊断**（Diagnose，运行这个 Sandbox 的诊断，`sandbox d
 
 **新建 Sandbox**（New Sandbox）：无论从哪里打开都是同一个对话框（挂载 Workspace 里的 **新建 Sandbox…**、空
 Workspace 标签上的 **在此新建 Sandbox**（New Sandbox here）、镜像的 **用此镜像新建 Sandbox**（New Sandbox from this image）、
-机器面板的预览、**添加 › 新建 Sandbox**（Add › New Sandbox））。它只问 Sandbox 在哪里运行；项目在往里挂载
+**添加 › 新建 Sandbox**（Add › New Sandbox））。它只问 Sandbox 在哪里运行；项目在往里挂载
 Workspace 时再选。
 
 | 组件 | 操作 → 结果 | LayerFS 调用 | 状态 |

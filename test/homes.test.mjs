@@ -146,7 +146,7 @@ test('the setup modal\'s folder tree: each home\'s listed folders with counts an
     for (const m of ['lima1', 'docker', 'macos-host']) mkdirSync(join(folder, 'home', 'machine', m), { recursive: true })
     for (let i = 0; i < 8; i++) mkdirSync(join(folder, 'home', 'store', `s${i}`), { recursive: true })
     mkdirSync(join(folder, 'home', 'secret'), { recursive: true })
-    // bucket records: backups are turned off, so the folder is neither listed nor opened (it stays as it is)
+    // bucket records: Home › Buckets shows them, so the folder is neither listed nor opened here
     mkdirSync(join(folder, 'home', 'backup', 'r2'), { recursive: true })
     writeFileSync(join(folder, 'home', 'store', '.hidden'), '')
     mkdirSync(join(folder, 'dsh', 'scratch', 'a'), { recursive: true })

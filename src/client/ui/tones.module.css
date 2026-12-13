@@ -156,7 +156,7 @@
   font-family: var(--dsw-font-s-14-font-family, inherit);
 }
 
-/* Buttons inside our surfaces (pages, Peeks, dialogs, menus): hover and press
+/* Buttons inside our surfaces (pages, dialogs, menus): hover and press
    ease in 120 ms, a press gives a slight 0.98 scale for 80 ms, and every
    interactive element shows a focus ring on keyboard focus. All in :where(),
    so any component's own transition, transform or outline still wins; the

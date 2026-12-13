@@ -124,8 +124,11 @@ try {
 
   if (!process.argv.includes('--keep')) {
     step('delete the Sandbox (forced: its Workspaces go with it), then the projects and Stores')
-    const removed = await http('DELETE', `/api/sandboxes/${enc(box)}?force=1`)
-    assert.ok(removed.ok !== false, JSON.stringify(removed))
+    // a remove job: admitted at once, then its end in the job list
+    const { removal } = await http('POST', '/api/sandbox-removes', { name: box, force: true })
+    await until('remove ended', async () => (await http('GET', '/api/sandbox-removes')).removals.some((r) => r.id === removal.id && r.ended))
+    const ended = (await http('GET', '/api/sandbox-removes')).removals.find((r) => r.id === removal.id)
+    assert.equal(ended.outcome, 'succeeded', JSON.stringify(ended))
     await until('Sandbox gone', async () => !(await http('GET', '/api/machines')).sandboxes.some((b) => b.name === box))
     for (const key of projects) await http('DELETE', `/api/projects/${enc(key)}`)
     for (const s of [storeA, storeB]) await http('DELETE', `/api/stores/${enc(s)}?confirm=${enc(s)}`).catch((e) => console.log('store kept:', e.message))

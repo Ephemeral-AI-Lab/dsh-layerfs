@@ -41,8 +41,8 @@ test('board and detail menus open the confirm; the confirm runs start, which pos
   const dialog = parts.slice(parts.indexOf('export function StartWithBuildDialog'), parts.indexOf('/** Confirm stopping a running machine'))
   // the Sandboxes it closes, then which build it starts (#92)
   assert.match(dialog, /body=\{`\$\{t\(body\.key, body\.vars\)\} \$\{which\}`\}/)
-  assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform \}, \{ rethrow: true \}\)/)
-  assert.match(src('src/client/machines/controller.ts'), /case 'start':\n[^\n]*api\.call\('POST', `\/api\/machines\/\$\{enc\(action\.name\)\}\/start`\)/)
+  assert.match(dialog, /run\('start', \{ kind: 'start', name: m\.name, platform: m\.platform, background: true \}, \{ rethrow: true \}\)/)
+  assert.match(src('src/client/machines/controller.ts'), /case 'start':\n\s+case 'restart': \{\n\s+const started = await job\('start', action\.name, action\.kind === 'restart' \? \{ restart: true \} : \{\}, action\.background\)/)
 })
 
 // N4: a broken machine's Start (reason outdated / not_answering / failed) asks the same confirm, naming the Sandboxes it closes

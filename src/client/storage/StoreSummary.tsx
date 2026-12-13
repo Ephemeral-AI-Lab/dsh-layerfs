@@ -1,33 +1,26 @@
 /**
- * A Store page's parts, in the machine page's shape (Store page, 2026-12-11):
- * the head row's facts (Size, History, Health), then the tabs' panels:
- * Projects (where each is open, its last change, its size), Usage (what fills
- * the Store and what each project's saves packed) and Activity (the calls
- * that wrote it, All in Logs); Machines is StoreMachines.tsx.
+ * A Store page's shared parts (the page's layout is StoreOverview.tsx): the
+ * projects table (where each is open, its Branches, its last change, its
+ * size) and the full Usage (what fills the Store and what each project's
+ * saves packed), opened from the Usage card's Details.
  *
  * One meaning per figure, the same source on every page:
  * - a Store's Size is LayerFS's `size`: the file with its write-ahead log (a
  *   PostgreSQL Store's schema), as the Store list, the Move dialog and Stats show it;
  * - its packed data (`stored_bytes`) and the rest of the file show only in Usage, labelled;
- * - a project's Size is the raw size of main's files (projectRowSize), its
+ * - a project's Size is the packed bytes it holds in its Store (projectRowSize), its
  *   Commits every Commit (Init and publications too), its Branches every Branch.
  */
-import { useMemo, useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { IconChevronRightOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { LayerfsApi } from '../api.ts'
 import { bytes } from '../files/format.ts'
-import { openLogs } from '../logs/request.ts'
-import { operationWords } from '../logs/format.ts'
 import type { MachineSandbox } from '../machines/model.ts'
 import { sandboxRuns } from '../machines/stats.ts'
 import { LayerfsGlyph } from '../overview/glyph.tsx'
 import { StateChip } from '../ui/index.tsx'
-import { useQuery } from '../ui/use-query.ts'
-import type { LogsListAnswer } from '../../shared/logs.ts'
 import { mountsOfProject, type ProjectMount } from './HomeCards.tsx'
 import type { StorageT } from './locale.ts'
-import { formatWords } from './model.ts'
-import { fileParts, historyWords, projectRowSize, storeActivityView, storeHistory, storeUsage, type StoreProject, type StoreStats } from './store-page.ts'
+import { fileParts, projectRowSize, sizeText, storeUsage, type StoreProject, type StoreStats } from './store-page.ts'
 import type { TabId } from './tabs.ts'
 import type { StoreRow } from './types.ts'
 import css from './Storage.module.css'
@@ -52,46 +45,8 @@ export function storeMounts(s: StoreRow, stores: readonly StoreRow[], sandboxes:
   return out
 }
 
-export const dotOf = (tone: string): 'done' | 'error' | 'warning' | 'ongoing' | 'idle' =>
-  tone === 'success' ? 'done' : tone === 'danger' ? 'error' : tone === 'warning' ? 'warning' : tone === 'info' ? 'ongoing' : 'idle'
 
 const PART = { stored: 'suPartContent', metadata: 'spPartMetadata', free: 'spPartFree', wal: 'suPartWal' } as const
-
-/**
- * The head row's facts, as the machine page shows CPU, memory and disk:
- * Size (the Store's `size`, with what fills its file), History (storeHistory: every
- * Commit and Branch, "—" with a tip when not counted, never 0), Health (the format and Check integrity).
- */
-export function StoreMetrics({ s, stats, unread, projects, t, free, onCheck }: {
-  s: StoreRow, stats: StoreStats | undefined, unread: boolean, projects: readonly StoreProject[] | undefined, t: StorageT, free: number | null, onCheck: () => void
-}): ReactNode {
-  const size = typeof stats?.size === 'number' ? stats.size : null
-  const parts = fileParts(stats)?.filter((p) => p.bytes > 0) ?? []
-  const fw = formatWords(s.format, t)
-  // never 0 for what was not counted: "— commits" with LayerFS's refusal as the tip, "so far" while counting
-  const history = historyWords(storeHistory(projects), s.projectsCount ?? s.projects.length, t)
-  return (
-    <span className={css.stMetrics} data-store-facts={s.name}>
-      <span className={css.stMetric} data-ss="size" title={parts.map((p) => `${t(PART[p.key])} ${bytes(p.bytes)}`).join(' · ') || undefined}>
-        <span className={css.stLabel}>{t('ssSize')}</span>
-        {parts.length ? <span className={css.ssBar} aria-hidden="true">{parts.map((p) => <i key={p.key} data-part={p.key} style={{ flexGrow: Math.max(p.share, 0.02) }} />)}</span> : null}
-        <span data-store-size>{size != null ? bytes(size) : unread ? t('ssNotRead') : '—'}</span>
-      </span>
-      {free != null ? (
-        <span className={css.stMetric} data-ss="free"><span className={css.stLabel}>{t('ssDisk')}</span><span>{t('ssFree', { size: bytes(free) })}</span></span>
-      ) : null}
-      <span className={css.stMetric} data-ss="history" data-history={history.state ?? undefined} title={history.tip ?? undefined} aria-busy={history.state === 'counting' || undefined}>
-        <span className={css.stLabel}>{t('ssHistory')}</span>
-        <span>{history.text}</span>
-      </span>
-      <span className={css.stMetric} data-ss="health">
-        <span className={css.stLabel}>{t('spHealthTitle')}</span>
-        {fw ? <span>{`${t('factFormat')} ${fw}`}</span> : null}
-        <button type="button" className={css.stCheck} onClick={onCheck} data-store-check>{t('ssCheckIntegrity')}</button>
-      </span>
-    </span>
-  )
-}
 
 /**
  * The Usage tab: the Store's Size and what fills it (packed data, metadata,
@@ -129,16 +84,16 @@ export function StoreUsage({ s, stats, unread, projects, t }: { s: StoreRow, sta
 }
 
 /** The Store's projects: name and Branches, where it is open, its last change, its size. */
-export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
-  s: StoreRow, projects: readonly StoreProject[] | undefined, mounts: Map<string, ProjectMount[]>, t: StorageT, now: number, onOpen: (id: TabId) => void
+export function StoreProjectRows({ s, names, projects, mounts, t, now, onOpen }: {
+  s: StoreRow, /** The rows to show (filtered or the first few); every project by default. */ names?: readonly string[], projects: readonly StoreProject[] | undefined, mounts: Map<string, ProjectMount[]>, t: StorageT, now: number, onOpen: (id: TabId) => void
 }): ReactNode {
-  const rows = s.projects.map((name) => ({ name, p: projects?.find((x) => x.name === name) }))
+  const rows = (names ?? s.projects).map((name) => ({ name, p: projects?.find((x) => x.name === name) }))
   const anyOpen = rows.some(({ name }) => (mounts.get(name)?.length ?? 0) > 0)
   return (
     <div className={css.spTable} role="table" aria-label={t('tabProjects')} data-store-projects={s.name} data-open={anyOpen ? undefined : 'none'}>
       <div className={css.spHead} role="row">
         <span role="columnheader">{t('ssColName')}</span>{anyOpen ? <span role="columnheader">{t('ssColOpenIn')}</span> : null}
-        <span role="columnheader">{t('ssColLastChange')}</span><span role="columnheader">{t('ssSize')}</span><span aria-hidden="true" />
+        <span role="columnheader">{t('soBranches')}</span><span role="columnheader">{t('ssColLastChange')}</span><span role="columnheader">{t('ssSize')}</span><span aria-hidden="true" />
       </div>
       {rows.map(({ name, p }) => {
         const open = mounts.get(name) ?? []
@@ -149,10 +104,10 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
         return (
           <div key={name} className={css.spRow} role="row" data-store-project={name}>
             <span role="cell" className={css.spIdent}>
-              <span className={css.spMark} aria-hidden="true"><LayerfsGlyph size={20} /></span>
+              <span className={css.spMark} aria-hidden="true"><LayerfsGlyph size={16} /></span>
               <span className={css.spName}>
                 {/* one line (design spec 2026-12-11): its Branches are the name's tip */}
-                <button type="button" className={css.ssLink} title={branches != null ? t(branches === 1 ? 'ssBranchesOne' : 'ssBranchesN', { n: String(branches) }) : undefined} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
+                <button type="button" className={css.ssLink} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>{name}</button>
               </span>
             </span>
             {anyOpen ? <span role="cell" className={css.spOpen}>
@@ -161,8 +116,9 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
                   label={`${t('ssOpenIn', { ws: first.name, sandbox: first.sandbox.name })}${open.length > 1 ? ` +${open.length - 1}` : ''}`} />
               ) : null}
             </span> : null}
+            <span role="cell" className={css.spNum} data-col="branches">{branches != null ? branches.toLocaleString() : '—'}</span>
             <span role="cell" className={`${css.ssSub} ${css.spLast}`}>{last}</span>
-            <span role="cell" className={css.spNum} title={t('ovSizeFilesTitle')}>{((z) => (z ? `${bytes(z.bytes)}${z.complete ? '' : '+'}` : '—'))(p ? projectRowSize(p) : null)}</span>
+            {((z) => <span role="cell" className={css.spNum} title={t(z?.estimate ? 'ovSizeTitle' : 'ovSizeTitleAlone')}>{sizeText(z, bytes) ?? '—'}</span>)(p ? projectRowSize(p) : null)}
             <button type="button" className={css.spGo} aria-label={t('ssOpenProject', { name })} onClick={() => onOpen(`project:${s.name}/${name}` as TabId)}>
               <IconChevronRightOutlineRegular size={14} />
             </button>
@@ -171,59 +127,4 @@ export function StoreProjectRows({ s, projects, mounts, t, now, onOpen }: {
       })}
     </div>
   )
-}
-
-/**
- * The newest calls that wrote this Store, from the call log, in plain words:
- * LayerFS's `home log --store S --writes` (removed projects' calls included),
- * one native page per read, so the tab is never a partial scan.
- */
-export function StoreActivity({ api, s, t, now, tick }: { api: LayerfsApi, s: StoreRow, t: StorageT, now: number, tick: number }): ReactNode {
-  const args = useMemo(() => ({ store: s.name, writes: true, limit: ACTIVITY_PAGE }), [s.name])
-  const read = useQuery(() => api.op<LogsListAnswer>('logs.list', args), [api, args], { refresh: [tick], cache: `store-activity:${s.name}` })
-  /** Pages read through "Show older", after the newest page (reset when the Store changes). */
-  const [older, setOlder] = useState<{ store: string, pages: LogsListAnswer[] }>({ store: s.name, pages: [] })
-  const [loadingOlder, setLoadingOlder] = useState(false)
-  const [olderError, setOlderError] = useState(false)
-  const olderPages = older.store === s.name ? older.pages : []
-  const view = useMemo(() => storeActivityView(read.data ? [read.data, ...olderPages] : []), [read.data, olderPages])
-  const showOlder = async (cursor: string) => {
-    setLoadingOlder(true)
-    setOlderError(false)
-    try {
-      const page = await api.op<LogsListAnswer>('logs.list', { ...args, cursor })
-      setOlder((o) => ({ store: s.name, pages: [...(o.store === s.name ? o.pages : []), page] }))
-    } catch { setOlderError(true) } finally { setLoadingOlder(false) }
-  }
-  const more = view.older
-    ? <button type="button" className={css.stTabLink} disabled={loadingOlder} aria-busy={loadingOlder} onClick={() => { void showOlder(view.older!) }} data-store-activity-older>{olderError ? t('ssNotRead') : t('ssShowOlder')}</button>
-    : null
-  if (!view.lines.length) {
-    const said = !read.data ? (read.error ? t('ssNotRead') : '…') : view.empty === 'notRecent' ? t('ssNoRecentActivity') : t('ssNoActivity')
-    return <div className={css.stEmpty}><span>{said}</span>{more}</div>
-  }
-  return (
-    <>
-      <ul className={css.stList} data-store-activity={s.name}>
-        {view.lines.map((l, i) => (
-          <li key={`${l.at}-${i}`} className={css.stRow}>
-            <span className={css.stRowMain}>
-              <span>{operationWords(l.argv)}{l.outcome !== 'ok' ? <span className={css.ssBad}> · {l.outcome}</span> : null}</span>
-              {l.caller ? <span className={css.ssSub}>{l.caller}</span> : null}
-            </span>
-            <span className={css.ssSub}>{relative(l.at, now)}</span>
-          </li>
-        ))}
-      </ul>
-      {more ? <div className={css.stMore}>{more}</div> : null}
-    </>
-  )
-}
-
-/** Calls the Activity tab reads at a time. */
-const ACTIVITY_PAGE = 20
-
-/** All in Logs: the Logs page filtered to this Store. */
-export function AllInLogs({ api, s, t }: { api: LayerfsApi, s: StoreRow, t: StorageT }): ReactNode {
-  return <button type="button" className={css.stTabLink} onClick={() => openLogs(api, { project: `${s.name}/` })} data-store-all-logs>{t('ssAllInLogs')}</button>
 }

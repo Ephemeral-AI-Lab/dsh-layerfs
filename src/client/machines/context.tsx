@@ -13,7 +13,7 @@ import type { StorageT } from '../storage/locale.ts'
 import type { RefusalLabels } from '../ui/index.tsx'
 import type { MachinesFace, ReadState } from './controller.ts'
 import type { MachinesKey } from './locale.ts'
-import { kindKey, type Creation, type MachineStartup, type MachinesView, type RuntimeStatus, type StateLook, type Words } from './model.ts'
+import { kindKey, type Creation, type MachinesView, type RuntimeStatus, type StateLook, type Words } from './model.ts'
 
 /** DSH's translate seat for this namespace: `{name}` placeholders take string values. */
 export type Translate = (key: MachinesKey, params?: Record<string, string>) => string
@@ -52,7 +52,6 @@ export interface MachinesPageProps extends Omit<MachinesFace, 'hooks'> {
   /** The `layerfsStorage` namespace's translate seat (Mount a Workspace's Attach shows a reach as Store › Machines does); absent on a page that has none. */
   storageT?: StorageT | undefined
   useMachines: Hook<ReadState<MachinesView>>
-  useStartups: Hook<Readonly<Record<string, MachineStartup>>>
   useRuntime: Hook<ReadState<RuntimeStatus>>
   useConnected: Hook<boolean>
   useCreations: Hook<Readonly<Record<string, Creation>>>

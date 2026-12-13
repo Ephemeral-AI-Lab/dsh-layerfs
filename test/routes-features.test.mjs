@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { loadRoutes, testHost } from './routes-helper.mjs'
+import { loadRoutes, removeSandbox, testHost } from './routes-helper.mjs'
 
 const R = await loadRoutes()
 
@@ -60,7 +60,7 @@ const viewLfs = (extra = {}, sandboxes = []) => ({
 const NO_INSPECT = { machineLog: false, sandboxLog: false, files: false, machineFiles: false, machineStats: false }
 /** The features read from one call or option each (layerfs-project#164, #180): absent from this table's CLIs. */
 const NO_OBSERVE = { machineSpace: false, hostMode: false, workspaceChanges: false, storeUpgrade: false, storeFormat: false, formats: null }
-const NONE = { forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
+const NONE = { signalStop: [], forceStop: false, images: false, imageLoad: false, imagePrune: false, imageRefs: false, createProgress: false, removeProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE }
 
 test('features: the machines view says what the pinned CLI has, Stage 1 only with every piece', async () => {
   const pinned = fixture(viewLfs())
@@ -69,8 +69,8 @@ test('features: the machines view says what the pinned CLI has, Stage 1 only wit
   try {
     assert.deepEqual((await pinned.http('GET', '/api/machines')).body.features, NONE)
     // no `sandbox-runtime` identity feature: everything else is there, still Stage 0 (D11)
-    assert.deepEqual((await almost.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE })
-    assert.deepEqual((await full.http('GET', '/api/machines')).body.features, { forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, sandboxEnvironments: false, sandboxRuntime: true, imageStage: 1, inspect: NO_INSPECT, ...NO_OBSERVE })
+    assert.deepEqual((await almost.http('GET', '/api/machines')).body.features, { signalStop: [], forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, removeProgress: false, sandboxEnvironments: false, sandboxRuntime: false, imageStage: 0, inspect: NO_INSPECT, ...NO_OBSERVE })
+    assert.deepEqual((await full.http('GET', '/api/machines')).body.features, { signalStop: [], forceStop: true, images: true, imageLoad: true, imagePrune: true, imageRefs: true, createProgress: true, removeProgress: false, sandboxEnvironments: false, sandboxRuntime: true, imageStage: 1, inspect: NO_INSPECT, ...NO_OBSERVE })
   } finally { pinned.close(); almost.close(); full.close() }
 })
 
@@ -81,6 +81,8 @@ test('features: featuresOf reads the call table and identity; `image` of kind te
   const json = [entry('machine', 'images'), entry('machine', 'load_image'), entry('machine', 'prune'), entry('sandbox', 'create', ['image'], 'json')]
   assert.equal(featuresOf({ calls: json, identity: { features: ['sandbox-runtime'] } }).imageStage, 0, 'the feature branch\'s json `image` is no reference support')
   assert.equal(featuresOf({ calls: STAGE1, identity: { features: ['sandbox-runtime'] } }).imageStage, 1)
+  // a call the CLI declares it stops on its first SIGTERM (none in LayerFS 75615173's table)
+  assert.deepEqual(featuresOf({ calls: [{ family: 'machine', call: 'create', args: [], options: [], form: { stoppable: true } }, { family: 'sandbox', call: 'remove', args: [], options: [], stoppable: true }, entry('machine', 'start')] }).signalStop, ['machine.create', 'sandbox.remove'])
   // store upgrade (LayerFS #804): the call, `--with format` on both store reads, and the formats the build writes
   const store = (call, withs) => ({ family: 'store', call, args: [], options: [], form: { with: Object.fromEntries(withs.map((w) => [w, {}])) } })
   const upgraded = featuresOf({ calls: [...PINNED, store('upgrade', []), store('get', ['live', 'stats', 'format']), store('list', ['stats', 'format'])], identity: { features: [], formats: { sqlite: 3, postgresql: 4 } } })
@@ -275,7 +277,7 @@ test('create: start runs machine.start first (machine-progress), then sandbox.cr
   try {
     assert.equal((await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b1', start: true })).status, 200)
     assert.deepEqual(order, ['start lima1', 'create b1'])
-    assert.ok(f.events.some((e) => e.type === 'machine-progress' && e.data.name === 'lima1'))
+    assert.ok(f.events.some((e) => e.type === 'machine-job' && e.data.job.kind === 'start' && e.data.job.name === 'lima1'))
     await f.http('POST', `/api/projects/${encodeURIComponent('s1/p')}/sandboxes`, { name: 'b2' })
     assert.deepEqual(order.slice(2), ['create b2'], 'no start without start: true')
   } finally { f.close() }
@@ -370,7 +372,7 @@ test('Sandbox reads: a cached Busy refusal is dropped by mount, unmount, commit 
       () => f.http('POST', '/api/sandboxes/b1/workspaces', { branch: 'side' }),
       () => f.http('DELETE', `/api/workspaces/${encodeURIComponent('b1:w')}?force=1`),
       () => f.http('POST', `/api/workspaces/${encodeURIComponent('b1:w')}/commit`, {}),
-      () => f.http('DELETE', '/api/sandboxes/b1?force=1'),
+      () => removeSandbox(f.http, 'b1', true),
     ]) {
       await busyAgain()
       assert.equal((await write()).status, 200)

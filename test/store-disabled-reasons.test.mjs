@@ -214,7 +214,7 @@ test('ui/204 StoreMenu and StoreProjects wire disabledReason in EN and ZH', () =
     const stoppedReason = t('compactNeedsMachine', { machine: 'docker' })
     const busyReason = t('opRunning', { op: 'move · send' })
 
-    // 1. StoreMenu on stoppedStore: Pull/Move/Compact all disabled with stoppedReason; Remove stays enabled; no backup items (backups are turned off)
+    // 1. StoreMenu on stoppedStore: Pull/Move/Compact all disabled with stoppedReason; Remove stays enabled; no backup items (none passed in on)
     resetCaptured()
     renderToStaticMarkup(createElement(M.StoreMenu, { store: stoppedStore, on: noopActions(), t }))
     const stoppedItems = globalThis.__u204Captured.menuItems

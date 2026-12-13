@@ -1,19 +1,16 @@
 /**
  * Storage on LayerFS 2.0: the home's Stores by machine, PostgreSQL Stores and
- * the machines attached to them, and the moves, compactions and upgrades this
- * host started. Port of Connect `host/storage.js`.
- *
- * Backups to buckets are turned off in dsh-layerfs: the router refuses their
- * routes ({@link backupsOff}), the view carries no buckets or backup links,
- * and the backup and restore records kept in the job table are not shown.
- * Nothing of theirs in the LayerFS home is touched.
+ * the machines attached to them, buckets and their backups, and the moves,
+ * backups, restores and compactions this host started. Port of Connect
+ * `host/storage.js`.
  *
  *   view              StorageView: `store list --detail --with stats` (records,
  *                     and each sqlite file's size from one stat on its machine;
  *                     it starts nothing), each PostgreSQL Store's `store get
  *                     --detail` (its saved connection and attached machines
  *                     with their last reach; reads never dial), machine.list
- *                     for the groups, and the job table
+ *                     for the groups, the buckets from `home get --with tree`
+ *                     and their last listing, and the job table
  *   createStore       store.create(name): a sqlite Store on the host machine
  *   removeStore       store.remove(name), `confirm` naming it
  *   connectPostgresql store.connect(name, url, { user, password,
@@ -28,10 +25,16 @@
  *                     attached machines (or the one named); the answer is the
  *                     reaches LayerFS recorded, read back with store.get
  *   disconnectStore   store.disconnect(name): a PostgreSQL Store
+ *   connectBucket     backup.connect(name, url, { access_key, secret_key }):
+ *                     the secret on stdin; LayerFS keeps it in the home
+ *   disconnectBucket  backup.disconnect(name): every Store's link to it goes
+ *   listBucket        backup.list({ bucket }): its files, `behind`, `changed`,
+ *                     `missing`; a bucket that cannot be listed is `not_listed`
  *   push/pull/move    store.move as jobs: to a machine from the host machine
  *                     (`macos-host` / `linux-host`), back to it, or between two
  *                     machines through it (two moves, #537 U5)
  *   place             the one of push, pull or move that puts a Store on a machine
+ *   backup/restore    backup.create / backup.restore as jobs
  *   compact           store.compact as a job, its phases from on_progress (a
  *                     remote sqlite Store is compacted by its machine's worker)
  *   upgrade / stop    store.upgrade as a job (#804 §10): an older-format Store
@@ -46,7 +49,7 @@
  * call (no read of its own); the view says what the CLI can do (`upgrade`,
  * `format`) and the formats it writes (`formats`, `--version --json`).
  *
- * Secrets (a PostgreSQL password) go to LayerFS on
+ * Secrets (a PostgreSQL password, a bucket's secret key) go to LayerFS on
  * stdin and are kept by the home (its secret folder); the host never writes,
  * keeps, logs or answers one. Storage state lives in the LayerFS home
  * (docs/specs/homes.md §5): the job table is in `host.jobs` (`<home>/job`).
@@ -57,11 +60,12 @@ import { READ_TIMEOUT_MS } from '../layerfs/cli.ts'
 import { randomUUID } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { COMPACT_STEPS, JobStore, UPGRADE_STEPS, backupJob, failureOutcome, inspectJob, transferSummary, upgradeOutcome, type StorageJob } from './jobs.ts'
+import { COMPACT_STEPS, JobStore, UPGRADE_STEPS, failureOutcome, inspectJob, pastStop, transferSummary, backupOutcome, upgradeOutcome, type StorageJob, type JobHooks } from './jobs.ts'
 import { killGroup } from './project-exports.ts'
 import { computer } from './computer.ts'
-import { backupsOff, cliFeatures, fixOf, pages, refuse, wire, type RouteHost } from './util.ts'
+import { cliFeatures, fixOf, pages, refuse, wire, type RouteHost } from './util.ts'
 import { StoreSizes } from './store-sizes.ts'
+import { HostCalls, callIdOf, unstarted } from './host-calls.ts'
 import { HOST_MACHINE, attachedOf, companionsOf, isHostName, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
 
 /** Finished jobs kept in the table. */
@@ -157,6 +161,21 @@ export function pgOf(s: any) {
   }
 }
 
+/** A bucket URL from its parts: MinIO `<endpoint>/<bucket>/<prefix>`, R2 `r2://<account>/<bucket>/<prefix>[?jurisdiction=…]`. */
+export function bucketUrl({ provider, endpoint, account, jurisdiction, bucket, prefix }: any = {}): string {
+  const path = [bucket, ...(prefix ? [String(prefix).replace(/^\/+|\/+$/g, '')] : [])].filter(Boolean).join('/')
+  if (!bucket) throw refuse(400, 'InvalidInput', 'Name the bucket')
+  if (provider === 'r2') {
+    if (!/^[0-9a-f]{32}$/.test(account ?? '')) throw refuse(400, 'InvalidInput', 'A Cloudflare account id is 32 lowercase hex digits')
+    return `r2://${account}/${path}${jurisdiction ? `?jurisdiction=${jurisdiction}` : ''}`
+  }
+  if (provider === 'minio') {
+    if (!/^https?:\/\//.test(endpoint ?? '')) throw refuse(400, 'InvalidInput', 'A MinIO endpoint is http(s)://host:port')
+    return `${String(endpoint).replace(/\/+$/, '')}/${path}`
+  }
+  throw refuse(400, 'InvalidInput', 'Choose MinIO or Cloudflare R2')
+}
+
 /** A PostgreSQL URL as `user@host:port/db` (the saved user, else the URL's), never a password or parameters; null when it does not parse. */
 function pgTarget(url: string, user: string | null = null): string | null {
   try {
@@ -188,7 +207,7 @@ export function pgWhere(url: unknown): { server: string, database: string | null
 /**
  * One `store list --detail --with stats` item -> StoreRow: the six-state
  * `state` with its companions, its projects (the first 20 names and the
- * count), its size, and (PostgreSQL) its saved connection
+ * count), its size, its backup links, and (PostgreSQL) its saved connection
  * and the machines attached to it (`attached`).
  */
 export function storeRow(s: any, jobs: StorageJob[]) {
@@ -209,6 +228,11 @@ export function storeRow(s: any, jobs: StorageJob[]) {
     op: held?.op ?? opOf(s.op),
     ...companionsOf(s),
     format: formatOf(s.format),
+    links: (Array.isArray(s.backups) ? s.backups : []).filter((b: any) => typeof b?.bucket === 'string').map((b: any) => ({
+      bucket: b.bucket, file: typeof b.file === 'string' ? b.file : String(s.store),
+      last: b.last && typeof b.last === 'object' ? { op: String(b.last.call ?? ''), at: msAt(b.last.ended_at), bytes: typeof b.last.size === 'number' ? b.last.size : null } : null,
+      attempt: b.attempt && typeof b.attempt === 'object' ? { op: String(b.attempt.call ?? ''), at: msAt(b.attempt.ended_at), error: b.attempt.error ?? null } : null,
+    })),
     job: jobs.find((j) => j.store === s.store && !j.ended)?.id ?? null,
     postgresql: kind === 'postgresql' ? pgOf(s) : null,
     attached: kind === 'postgresql' ? attachedRows(s) : [],
@@ -227,9 +251,22 @@ export function formatOf(f: any): { version: number | null, latest: number | nul
   return { version: n(f.version), latest: n(f.latest), status: f.status, fix: typeof f.fix === 'string' && f.fix ? f.fix : null }
 }
 
+/** The not_listed entry for a bucket as the page shows it: its reason, LayerFS's sentence and its fix line (`backup connect`, when the key was refused or the record has none). */
+const notListedError = (n: any) => ({ code: String(n?.reason ?? 'lost'), message: String(n?.message ?? 'the bucket could not be listed'), ...(typeof n?.fix === 'string' && n.fix ? { fix: n.fix } : {}) })
+
+type Listing = { at: number | null, items: any[] | null, error: { code: string, message: string, fix?: string } | null }
+
+/** A bucket as `home get --with tree --detail` records it: its name, provider, URL, key id, and its state with its companions when it is not ready. */
+type BucketRecord = { name: string, provider: string | null, url?: string, accessKey?: string, state?: string, reason?: string, fix?: string, message?: string }
+
 export class Storage {
   readonly jobStore: JobStore
   readonly jobs: Map<string, StorageJob>
+  /** bucket name -> its last backup.list */
+  readonly listings = new Map<string, Listing>()
+  private readonly listingInFlight = new Map<string, Promise<Listing>>()
+  private readonly listingPending = new Set<string>()
+  private readonly listingEpoch = new Map<string, number>()
   lastView: any = null
   /** The StorageView read in flight, shared by concurrent callers; a write (`changed`) bumps `generation` so later callers read anew. */
   private viewing: { promise: ReturnType<Storage['readView']>, generation: number } | null = null
@@ -240,6 +277,13 @@ export class Storage {
 
   /** Upgrade jobs whose Stop has sent SIGTERM to their CLI (once each). */
   private readonly signalled = new Set<string>()
+  /** Per running job: aborting drops a call still waiting its turn. */
+  private readonly waits = new Map<string, AbortController>()
+  /**
+   * Connects, attaches and detaches a page can stop while they wait their turn (host-calls.ts, §3C):
+   * createGroups shares the Machines table, so every `host-call` comes from one place.
+   */
+  calls = new HostCalls((type, data) => this.host.emit(type, data))
 
   /**
    * @param host - the route dependencies.
@@ -255,7 +299,7 @@ export class Storage {
     this.jobStore = new JobStore(host.jobs)
     this.jobs = this.jobStore.jobs
     this.reconciled = Promise.resolve().then(async () => {
-      for (const job of this.jobs.values()) if (job.outcome === 'interrupted' && !backupJob(job)) {
+      for (const job of this.jobs.values()) if (job.outcome === 'interrupted') {
         // the restart's own look (`auto`): an upgrade keeps reading interrupted, with Check, until someone checks
         try { await this.inspect(job.id, true) } catch (error: any) { job.reconcileError = { code: error?.code ?? 'Failed', message: error?.message }; this.jobStore.save() }
       }
@@ -276,6 +320,21 @@ export class Storage {
     this.event({ type: 'storage' })
   }
 
+  /** The buckets connected to this LayerFS home, by any client: `home get --with tree --detail` (records only; `--detail` adds each URL and key id, never the secret). */
+  private async bucketRows(probe: { timeout_ms?: number }): Promise<BucketRecord[] | null> {
+    const tree = (await this.lfs.home.get({ with: ['tree'], detail: true, ...probe }))?.tree
+    if (!tree) return null
+    const text = (v: unknown) => (typeof v === 'string' && v ? { value: v } : null)
+    return (Array.isArray(tree?.buckets) ? tree.buckets : []).filter((b: any) => typeof b?.bucket === 'string')
+      .map((b: any) => {
+        const out: BucketRecord = { name: b.bucket as string, provider: typeof b.provider === 'string' ? b.provider : null }
+        for (const key of ['url', 'state', 'reason', 'fix', 'message'] as const) { const v = text(b[key]); if (v && !(key === 'state' && v.value === 'ready')) out[key] = v.value }
+        const access = text(b.access_key)
+        if (access) out.accessKey = access.value
+        return out
+      })
+  }
+
   /** StorageView: concurrent reads (the project list's join, the Storage page) share one. */
   view(fresh = false): ReturnType<Storage['readView']> {
     if (fresh) this.generation++
@@ -291,9 +350,10 @@ export class Storage {
     const probe = fresh ? { timeout_ms: READ_TIMEOUT_MS } : {}
     // what the pinned CLI can do: an upgrade, and each Store's format in the same list read (#804)
     const features = await cliFeatures(this.host)
-    const [listed, machines] = await Promise.all([
+    const [listed, machines, bucketRecords] = await Promise.all([
       this.lfs.store.list({ ...probe, detail: true, with: features.storeFormat ? ['stats', 'format'] : ['stats'] }),
       machineRows(this.lfs),
+      this.bucketRows(probe).catch((error: any) => (this.log(`[storage] home get --with tree: ${error?.message ?? error}`), null)),
     ])
     const items: any[] = listed?.items ?? []
     const jobs = this.jobList()
@@ -313,11 +373,22 @@ export class Storage {
     const sqlite = stores.filter((s) => s.kind === 'sqlite')
     const sizes = this.sizes.answer(sqlite.map((s) => ({ name: s.name, size: s.size ? { bytes: s.size.bytes } : null })))
     sqlite.forEach((s, i) => { s.size = sizes[i] ?? null })
+    const recorded = bucketRecords ?? []
+    const names = new Set([...recorded.map((b) => b.name), ...stores.flatMap((s) => s.links.map((l: { bucket: string }) => l.bucket))])
+    const buckets = [...names].sort().map((name) => {
+      const listing = this.listings.get(name)
+      const record = recorded.find((b) => b.name === name)
+      // the record's own state (a record with no access key reads broken, with the connect-again fix) beside the last listing
+      const own = record?.state ? { state: record.state, reason: record.reason ?? null, fix: record.fix ?? null, message: record.message ?? null } : {}
+      return { name, provider: record?.provider ?? null, ...(record?.url ? { url: record.url } : {}), ...(record?.accessKey ? { accessKey: record.accessKey } : {}), ...own, listed: listing?.at ?? null, files: listing?.items ?? null, error: listing?.error ?? null, stores: stores.filter((s) => s.links.some((l: { bucket: string }) => l.bucket === name)).map((s) => s.name) }
+    })
     const view = {
       machines: machines.map((m) => ({ name: m.name, platform: m.platform, state: m.state, supports: m.supports, reason: m.reason ?? null })),
       // this computer (the host machine): its OS names it
       computer: computer(),
       stores,
+      buckets,
+      bucketInventoryComplete: bucketRecords !== null,
       jobs,
       upgrade: features.storeUpgrade,
       format: features.storeFormat,
@@ -346,8 +417,12 @@ export class Storage {
 
   async removeStore(name: string, { confirm }: { confirm?: string | null } = {}) {
     if (confirm !== name) throw refuse(400, 'InvalidInput', `type the Store's name (${name}) to remove it and every project in it`)
+    const affected = [...this.listings.entries()]
+      .filter(([, l]) => l.items?.some((i: any) => i?.store === name))
+      .map(([bucket]) => bucket)
     await this.lfs.store.remove(name)
     this.changed()
+    for (const bucket of affected) void this.listBucket(bucket, { force: true }).catch(() => {})
     return this.view()
   }
 
@@ -367,7 +442,8 @@ export class Storage {
     if (!user) throw refuse(400, 'InvalidInput', 'Give the database user')
     if (typeof input.passwordValue !== 'string' || input.passwordValue === '') throw refuse(400, 'InvalidInput', 'Give the password')
     const sync = syncOf(input.synchronousCommit)
-    const answer: any = await this.lfs.store.connect(name, url, { user, password: input.passwordValue, ...(sync ? { synchronous_commit: sync } : {}), detail: true })
+    const call = callIdOf(input)
+    const answer: any = await this.calls.run(call, 'store-connect', name, 'queued', (run) => run.call((hooks) => this.lfs.store.connect(name, url, { user, password: input.passwordValue, ...(sync ? { synchronous_commit: sync } : {}), detail: true, ...hooks })))
     this.changed()
     return { ...(await this.view()), outcome: word(answer?.outcome) }
   }
@@ -391,7 +467,8 @@ export class Storage {
     if (!given && !user && !password && !sync) throw refuse(400, 'InvalidInput', 'Give an address, a user, a password or synchronous_commit to change')
     const url = given ?? pgOf(await this.lfs.store.get(name, { detail: true })).url
     if (!url) throw refuse(400, 'InvalidInput', `Store ${name} has no saved address: give one`)
-    const answer: any = await this.lfs.store.connect(name, url, { ...(user ? { user } : {}), ...(password ? { password } : {}), ...(sync ? { synchronous_commit: sync } : {}), detail: true })
+    // the connect can be stopped while it waits its turn (`call`, host-calls.ts); the check after it runs to its end
+    const answer: any = await this.calls.run(callIdOf(input), 'store-connect', name, 'queued', (run) => run.call((hooks) => this.lfs.store.connect(name, url, { ...(user ? { user } : {}), ...(password ? { password } : {}), ...(sync ? { synchronous_commit: sync } : {}), detail: true, ...hooks })))
     this.changed()
     const check = await this.checkStore(name, null).catch((error: any) => ({ store: name, error: { code: String(error?.code ?? 'Failed'), message: String(error?.message ?? error) } }))
     return { outcome: word(answer?.outcome), check }
@@ -402,23 +479,38 @@ export class Storage {
    * in order: LayerFS checks from the machine, then records it. Each machine
    * answers for itself (`{ machine, ok, outcome?, latencyMs?, version?, error? }`);
    * a refusal for one does not stop the rest, and nothing is tried twice.
+   * With a `call` id the page can Stop it (host-calls.ts, §3C): while an attach
+   * waits its turn, and between machines; the machines not tried answer
+   * `Stopped` and the answer says `stopped`.
    */
   async attach(name: string, input: any = {}) {
     checkName(name, 'A PostgreSQL Store')
     const machines: string[] = Array.isArray(input.machines) ? input.machines : typeof input.machine === 'string' ? [input.machine] : []
     if (!machines.length) throw refuse(400, 'InvalidInput', 'Choose a machine to attach')
     for (const m of machines) checkName(m, 'A machine')
+    const call = callIdOf(input)
     const results: any[] = []
-    for (const machine of [...new Set(machines)]) {
-      try {
-        const answer: any = await this.lfs.store.attach(name, { machine, detail: true, timeout_ms: CHECK_TIMEOUT_MS })
-        results.push({ machine, ok: true, outcome: word(answer?.outcome), latencyMs: typeof answer?.latency_ms === 'number' ? answer.latency_ms : null, version: word(answer?.server_version) })
-      } catch (error: any) {
-        results.push({ machine, ok: false, error: reachError(error) })
-      }
+    const chosen = [...new Set(machines)]
+    const untried = (i: number) => {
+      for (const machine of chosen.slice(i)) results.push({ machine, ok: false, error: { code: 'Stopped', message: 'Not tried: the attach was stopped.', step: null } })
+      return { stopped: true as const }
     }
+    const ended = await this.calls.run(call, 'store-attach', name, chosen.length > 1 ? 'between' : 'queued', async (run) => {
+      for (const [i, machine] of chosen.entries()) {
+        if (run.stopped) return untried(i)
+        if (chosen.length > 1) run.step(i, chosen.length)
+        try {
+          const answer: any = await run.call((hooks) => this.lfs.store.attach(name, { machine, detail: true, timeout_ms: CHECK_TIMEOUT_MS, ...hooks }))
+          results.push({ machine, ok: true, outcome: word(answer?.outcome), latencyMs: typeof answer?.latency_ms === 'number' ? answer.latency_ms : null, version: word(answer?.server_version) })
+        } catch (error: any) {
+          if (run.stopped && unstarted(error)) return untried(i)
+          results.push({ machine, ok: false, error: reachError(error) })
+        }
+      }
+      return { stopped: false as const }
+    })
     this.changed()
-    return { store: name, results }
+    return { store: name, results, ...(ended.stopped ? { stopped: true } : {}) }
   }
 
   /**
@@ -464,7 +556,8 @@ export class Storage {
   async detach(name: string, input: any = {}) {
     checkName(name, 'A PostgreSQL Store')
     checkName(input.machine, 'A machine')
-    await this.lfs.store.detach(name, { machine: input.machine })
+    // stoppable while it waits its turn (`call`, host-calls.ts); once it runs it ends on its own
+    await this.calls.run(callIdOf(input), 'store-detach', name, 'queued', (run) => run.call((hooks) => this.lfs.store.detach(name, { machine: input.machine, ...hooks })))
     this.changed()
     return this.view()
   }
@@ -496,45 +589,142 @@ export class Storage {
     return this.view()
   }
 
-  // ---------- jobs ----------
+  // ---------- buckets ----------
 
-  /** The jobs the page shows: every one but the backup and restore records kept from before backups were turned off. */
-  jobList(): StorageJob[] {
-    return [...this.jobs.values()].reverse().filter((j) => !backupJob(j)).map((j) => ({ ...j }))
+  /**
+   * An r2 or MinIO bucket. The URL is given whole ({ url }) or built from its
+   * parts: MinIO { provider: 'minio', endpoint, bucket, prefix? }, R2
+   * { provider: 'r2', account, jurisdiction?, bucket, prefix? }, with
+   * { accessKey, secretKey }. The secret goes to LayerFS on stdin
+   * (`--key-stdin`); the home keeps it. To change a key: connect again at
+   * the same URL (spec v21); the answer's `outcome` is then `rotated`.
+   */
+  async connectBucket(input: any = {}) {
+    const { name } = input
+    checkName(name, 'A bucket')
+    const url = input.url ?? bucketUrl(input)
+    if (typeof url !== 'string' || !/^(https?:\/\/|r2:\/\/)/.test(url)) throw refuse(400, 'InvalidInput', 'A bucket URL is http(s)://<host>/<bucket>/<prefix> (MinIO) or r2://<account>/<bucket>/<prefix>')
+    if (!url.startsWith('r2://')) checkUrl(url, 'The bucket URL')
+    const [access, secret] = [input.accessKey, input.secretKey].map((v) => (typeof v === 'string' ? v.trim() : ''))
+    if (!access || !secret || /\s/.test(access + secret)) throw refuse(400, 'InvalidInput', 'Give both the access key and the secret key (no spaces)')
+    // the long form says what happened: `rotated` when the name was already connected at this URL (spec v21: the key is replaced, links kept)
+    // stoppable while it waits its turn (`call`, host-calls.ts); once it runs it ends on its own
+    const answer: any = await this.calls.run(callIdOf(input), 'bucket-connect', name, 'queued', (run) => run.call((hooks) => this.lfs.backup.connect(name, url, { access_key: access, secret_key: secret, detail: true, ...hooks })))
+    // a listing read with the old key is dropped; one that was running or asked for runs again with the new key
+    if (this.invalidateListing(name)) void this.listBucket(name).catch(() => {})
+    // a connect that succeeded answers a remembered refusal ("key refused"): it is no longer the bucket's word,
+    // with or without List again (RV4 NOTE 6); its last files stay until the next listing
+    const prior = this.listings.get(name)
+    if (prior?.error) this.listings.set(name, { ...prior, error: null })
+    this.changed()
+    const view = await this.view()
+    return { ...view, outcome: typeof answer?.outcome === 'string' ? answer.outcome : null }
   }
 
-  /** A job the routes act on; a kept backup or restore record is refused as backups are. */
-  private own(id: string): StorageJob | undefined {
-    const job = this.jobs.get(id)
-    if (job && backupJob(job)) throw backupsOff()
-    return job
+  /** Drops the bucket and its key; LayerFS drops every Store's link to it too. Answers which Stores lost theirs. */
+  async disconnectBucket(name: string) {
+    const done = await this.lfs.backup.disconnect(name, { detail: true })
+    this.invalidateListing(name)
+    this.listings.delete(name)
+    this.changed()
+    return { unlinked: done?.unlinked ?? [], view: await this.view() }
+  }
+
+  /** Drops the bucket's running listing (its answer is discarded) and any relist queued behind it; answers whether there was one. */
+  private invalidateListing(name: string): boolean {
+    this.listingEpoch.set(name, (this.listingEpoch.get(name) ?? 0) + 1)
+    const running = this.listingInFlight.delete(name)
+    const queued = this.listingPending.delete(name)
+    return running || queued
+  }
+
+  /**
+   * `backup list --bucket <name> --detail`: its files, kept as the bucket's
+   * last listing. A file: its Store link (`store`), `behind` (the Store
+   * changed since its last backup), `changed` (the bucket's copy is not the
+   * one the link last moved), `missing` (linked, not in the bucket); null
+   * with a `message` where LayerFS could not read it. A bucket that could not
+   * be listed comes back in `not_listed`: its reason and message.
+   */
+  async listBucket(name: string, { force = false }: { force?: boolean } = {}): Promise<Listing> {
+    checkName(name, 'A bucket')
+    const inflight = this.listingInFlight.get(name)
+    if (inflight) {
+      if (force) this.listingPending.add(name)
+      return inflight
+    }
+    const epoch = this.listingEpoch.get(name) ?? 0
+    const run = (async (): Promise<Listing> => {
+      let next: Listing
+      try {
+        const listed = await this.lfs.backup.list({ bucket: name, detail: true })
+        const failed = (Array.isArray(listed?.not_listed) ? listed.not_listed : []).find((n: any) => n?.bucket === name)
+        const items = (Array.isArray(listed?.items) ? listed.items : []).filter((i: any) => i?.bucket === name).map((i: any) => ({
+          file: String(i.file), store: typeof i.store === 'string' ? i.store : null, bytes: typeof i.size === 'number' ? i.size : null, modified: msAt(i.modified_at),
+          behind: typeof i.behind === 'boolean' ? i.behind : null, changed: typeof i.changed === 'boolean' ? i.changed : null, missing: i.missing === true,
+          message: typeof i.message === 'string' ? i.message : null,
+          // the hash of the copy's Branch heads: two files with the same one hold the same history
+          heads: typeof i.heads_sha256 === 'string' ? i.heads_sha256 : null,
+        }))
+        const prev = this.listings.get(name)
+        next = failed ? { at: prev?.at ?? null, items: prev?.items ?? null, error: notListedError(failed) } : { at: Date.now(), items, error: null }
+      } catch (error: any) {
+        const prev = this.listings.get(name)
+        next = { at: prev?.at ?? null, items: prev?.items ?? null, error: { code: error?.code ?? 'Failed', message: error?.message ?? String(error) } }
+      }
+      if ((this.listingEpoch.get(name) ?? 0) !== epoch) return this.listings.get(name) ?? next
+      this.listings.set(name, next)
+      this.changed()
+      return next
+    })().finally(() => {
+      if (this.listingInFlight.get(name) === run) {
+        this.listingInFlight.delete(name)
+        if (this.listingPending.delete(name)) void this.listBucket(name).catch(() => {})
+      }
+    })
+    this.listingInFlight.set(name, run)
+    return run
+  }
+
+  /** Lists every bucket (`bucket`: one), each on its own call. */
+  async check({ bucket }: { bucket?: string } = {}) {
+    const view = await this.view()
+    const names = bucket ? [bucket] : view.buckets.map((b) => b.name)
+    await Promise.all(names.map((n) => this.listBucket(n)))
+    return this.view()
+  }
+
+  // ---------- jobs ----------
+
+  jobList(): StorageJob[] {
+    return [...this.jobs.values()].reverse().map((j) => ({ ...j }))
   }
 
   job(id: string) {
-    const job = this.own(id)
+    const job = this.jobs.get(id)
     if (!job) throw refuse(404, 'NotFound', 'no such job: it ended long ago or another host started it')
     return { ...job }
   }
 
   /** Whether a job is running (for runtime admission). */
-  busy(): boolean { return [...this.jobs.values()].some((j) => !j.ended && !backupJob(j)) }
+  busy(): boolean { return [...this.jobs.values()].some((j) => !j.ended) }
 
   /**
    * Starts LayerFS work with on_progress as a job; answers the job at once.
-   * `run(on_progress, step, on_spawn)` may make more than one call: `step(half)`
-   * marks the half a move is in.
+   * `run(on_progress, step, hooks)` may make more than one call: `step(half)`
+   * marks the half a move is in; `hooks` go with each call (its pid, when it
+   * waits its turn, and the signal that drops it from the queue on a Stop).
    */
-  start(kind: StorageJob['kind'], store: string, target: string, file: string | null | undefined, run: (on_progress: (p: any) => void, step: (half: 'pull' | 'push', from?: string | null) => void, on_spawn: (pid: number) => void) => Promise<unknown>, from: string | null = null, steps?: readonly string[]) {
-    if ([...this.jobs.values()].some((j) => j.store === store && !j.ended && !backupJob(j))) throw refuse(409, 'ConnectBusy', `this host is already running a job on ${store}; wait for it to end`)
+  start(kind: StorageJob['kind'], store: string, target: string, file: string | null | undefined, run: (on_progress: (p: any) => void, step: (half: 'pull' | 'push', from?: string | null) => void, hooks: JobHooks) => Promise<unknown>, from: string | null = null, steps?: readonly string[]) {
+    if ([...this.jobs.values()].some((j) => j.store === store && !j.ended)) throw refuse(409, 'ConnectBusy', `this host is already running a job on ${store}; wait for it to end`)
     const job: StorageJob = { id: randomUUID(), kind, store, target, from, file: file ?? null, started: Date.now(), ended: null, half: null, phase: null, phases: [], outcome: null, pid: null, observation: null, summary: null, done: null, total: null, error: null, result: null, ...(steps ? { steps } : {}) }
     this.jobs.set(job.id, job)
-    // kept backup and restore records are never trimmed (nor counted)
-    while ([...this.jobs.values()].filter((j) => !backupJob(j)).length > KEEP_JOBS) {
-      const oldest = [...this.jobs.values()].find((j) => j.ended && !backupJob(j))
+    while (this.jobs.size > KEEP_JOBS) {
+      const oldest = [...this.jobs.values()].find((j) => j.ended)
       if (!oldest) break
       this.jobs.delete(oldest.id)
     }
-    const emit = () => { this.jobStore.save(); this.event({ type: 'storage-job', job: { ...job } }) }
+    const emit = () => { job.rev = (job.rev ?? 0) + 1; this.jobStore.save(); this.event({ type: 'storage-job', job: { ...job } }) }
     const on_progress = (p: any) => {
       // a new phase changes the Store's op in store.list: the view is read again (not on every byte step)
       if (typeof p?.phase === 'string' && p.phase !== job.phase) {
@@ -548,15 +738,30 @@ export class Storage {
       emit()
     }
     const step = (half: 'pull' | 'push', from: string | null | undefined = undefined) => {
+      // a Stop between a move's halves: the second half never starts (the Store stays where the first put it)
+      if (job.stopping && job.half) {
+        job.half = half
+        throw Object.assign(new Error(`stopped before the ${half}`), { code: 'Stopped', detail: { phase: null, committed: false }, transport: 'refusal' })
+      }
+      // each half is its own CLI: a Stop pressed in the second signals it afresh
+      this.signalled.delete(job.id)
       if (from !== undefined) job.from = from
-      Object.assign(job, { half, phase: null, done: null, total: null })
+      Object.assign(job, { half, phase: null, done: null, total: null, pid: null })
       emit()
       // between a move's halves the Store is on the host machine: the view follows
       this.changed()
     }
+    // a call waiting its turn (4 long calls run at once; one CLI per Store) says so, and a Stop takes it out of the queue
+    const waitStop = new AbortController()
+    this.waits.set(job.id, waitStop)
+    const hooks: JobHooks = {
+      on_spawn: (pid) => { job.pid = pid; job.waiting = null; if (job.stopping) this.signal(job); emit() },
+      on_wait: (why) => { job.waiting = why; emit() },
+      wait_signal: waitStop.signal,
+    }
     this.jobStore.save()
     let running: Promise<unknown>
-    try { running = Promise.resolve(run(on_progress, step, (pid) => { job.pid = pid; if (job.stopping) this.signal(job); emit() })) } catch (error) { running = Promise.reject(error) }
+    try { running = Promise.resolve(run(on_progress, step, hooks)) } catch (error) { running = Promise.reject(error) }
     this.running.set(job.id, running)
     running
       .then(
@@ -566,7 +771,8 @@ export class Storage {
           job.phase = error?.detail?.phase ?? job.phase
           // a transfer that stops in install or record is unknown; a compaction's refusal says so itself (`Unknown`)
           // an upgrade's own reply decides: Cancelled is stopped (nothing changed)
-          job.outcome = kind === 'upgrade' ? upgradeOutcome(error) : failureOutcome(error, kind === 'compact' ? null : job.phase)
+          job.outcome = kind === 'upgrade' ? upgradeOutcome(error)
+            : backupOutcome(error, kind === 'compact' ? null : job.phase)
           job.error = { transport: error?.transport ?? null, code: error?.code ?? 'Failed', message: error?.message ?? String(error), phase: error?.detail?.phase ?? job.phase, detail: error?.detail ?? null, ...fixOf(error), ...(error?.note ? { note: error.note } : {}) }
           this.log(`[storage] ${kind} ${store}: ${error?.code ?? ''} ${error?.message ?? error}`)
         },
@@ -574,9 +780,13 @@ export class Storage {
       .finally(() => {
         this.running.delete(job.id)
         this.signalled.delete(job.id)
+        this.waits.delete(job.id)
+        job.waiting = null
         job.ended = Date.now()
         job.summary = transferSummary(job)
         emit()
+        // the bucket's listing changed with a backup or restore
+        if (kind === 'backup' || kind === 'restore') void this.listBucket(target, { force: true }).catch(() => {})
         this.changed()
       })
     emit()
@@ -588,8 +798,8 @@ export class Storage {
   push(store: unknown, machine: unknown, made = false) {
     checkName(store, 'A move')
     checkName(machine, 'A move')
-    const job = this.start('push', store, machine, null, async (on_progress, _step, on_spawn) => {
-      return this.lfs.store.move(store, machine, { on_progress, on_spawn, detail: true })
+    const job = this.start('push', store, machine, null, async (on_progress, _step, hooks) => {
+      return this.lfs.store.move(store, machine, { on_progress, ...hooks, detail: true })
     })
     if (!made) return job
     // the table's own row carries the mark (saved and sent with the next event), the answer too
@@ -603,8 +813,8 @@ export class Storage {
     checkName(store, 'A move')
     // the machine it comes from (store.get reads the record; it starts nothing): the job row reads "<store> ← <machine>"
     const from = (await this.lfs.store.get(store))?.machine ?? null
-    return this.start('pull', store, HOST_MACHINE, null, async (on_progress, _step, on_spawn) => {
-      return this.lfs.store.move(store, HOST_MACHINE, { on_progress, on_spawn, detail: true })
+    return this.start('pull', store, HOST_MACHINE, null, async (on_progress, _step, hooks) => {
+      return this.lfs.store.move(store, HOST_MACHINE, { on_progress, ...hooks, detail: true })
     }, from)
   }
 
@@ -616,10 +826,10 @@ export class Storage {
   move(store: unknown, machine: unknown) {
     checkName(store, 'A move')
     checkName(machine, 'A move')
-    return this.start('move', store, machine, null, async (on_progress, step, on_spawn) => {
+    return this.start('move', store, machine, null, async (on_progress, step, hooks) => {
       const source = await this.lfs.store.get(store)
       step('pull', source.machine ?? null)
-      await this.lfs.store.move(store, HOST_MACHINE, { on_progress, on_spawn, detail: true })
+      await this.lfs.store.move(store, HOST_MACHINE, { on_progress, ...hooks, detail: true })
       let pushPhase: string | null = null
       const trackPush = (p: any) => {
         if (typeof p?.phase === 'string') pushPhase = p.phase
@@ -627,7 +837,7 @@ export class Storage {
       }
       step('push')
       try {
-        return await this.lfs.store.move(store, machine, { on_progress: trackPush, on_spawn, detail: true })
+        return await this.lfs.store.move(store, machine, { on_progress: trackPush, ...hooks, detail: true })
       } catch (error: any) {
         const failPhase = error?.detail?.phase ?? pushPhase
         if (failureOutcome(error, failPhase) === 'failed' && failPhase !== 'retire') error.note = 'pulled'
@@ -653,6 +863,35 @@ export class Storage {
   private readonly running = new Map<string, Promise<unknown>>()
 
   /**
+   * The Doctor page's backup fix: the same Storage job as the Backups page's
+   * (its job row, `storage-job` events, one job per Store), awaited to its end.
+   */
+  async backupAndWait(store: string, bucket: string): Promise<unknown> {
+    checkName(store, 'A backup')
+    checkName(bucket, 'A backup')
+    const record: any = await this.lfs.store.get(store, { detail: true })
+    // `store get --detail` answers `backups` as a list of links ({ bucket, file, … }), as `storeRow` reads it
+    const linked = (Array.isArray(record?.backups) ? record.backups : []).find((b: any) => b?.bucket === bucket)?.file
+    const file = typeof linked === 'string' && linked ? linked : undefined
+    const job = this.backup(store, { bucket, ...(file ? { file } : {}) })
+    return await (this.running.get(job.id) ?? Promise.resolve(null))
+  }
+
+  /** backup.create(store, bucket, { file? }): a sqlite Store's snapshot to a bucket. */
+  backup(store: unknown, { bucket, file }: any = {}) {
+    checkName(store, 'A backup')
+    checkName(bucket, 'A backup')
+    return this.start('backup', store, bucket, file, (on_progress, _step, hooks) => this.lfs.backup.create(store, bucket, { ...(file ? { file } : {}), on_progress, ...hooks, detail: true }))
+  }
+
+  /** backup.restore(bucket, file, store): a Store on the host machine from a bucket's file (default: the file named after the Store). */
+  restore({ store, bucket, file }: any = {}) {
+    checkName(store, 'A restore')
+    checkName(bucket, 'A restore')
+    return this.start('restore', store, bucket, file, (on_progress, _step, hooks) => this.lfs.backup.restore(bucket, file || store, store, { on_progress, ...hooks, detail: true }))
+  }
+
+  /**
    * store.compact(store): rebuild a Store from its live history where it is
    * (a sqlite file in the home or on its machine, compacted by that
    * machine's worker; or its PostgreSQL server). LayerFS refuses a Store
@@ -664,7 +903,7 @@ export class Storage {
   async compact(store: unknown) {
     checkName(store, 'A compaction')
     const family = (await this.lfs.store.get(store))?.engine === 'postgresql' ? 'postgresql' : 'sqlite'
-    return this.start('compact', store, store, null, (on_progress, _step, on_spawn) => this.lfs.store.compact(store, { on_progress, on_spawn, detail: true }), null, COMPACT_STEPS[family])
+    return this.start('compact', store, store, null, (on_progress, _step, hooks) => this.lfs.store.compact(store, { on_progress, ...hooks, detail: true }), null, COMPACT_STEPS[family])
   }
 
   /**
@@ -679,30 +918,38 @@ export class Storage {
     checkName(store, 'An upgrade')
     if (!(await cliFeatures(this.host)).storeUpgrade) throw refuse(501, 'Unsupported', 'The selected LayerFS runtime cannot upgrade a Store; choose a newer one in Setup')
     const family = (await this.lfs.store.get(store))?.engine === 'postgresql' ? 'postgresql' : 'sqlite'
-    return this.start('upgrade', store, store, null, (on_progress, _step, on_spawn) => this.lfs.store.upgrade(store, { on_progress, on_spawn, detail: true }), null, UPGRADE_STEPS[family])
+    return this.start('upgrade', store, store, null, (on_progress, _step, hooks) => this.lfs.store.upgrade(store, { on_progress, ...hooks, detail: true }), null, UPGRADE_STEPS[family])
   }
 
   /**
-   * Cancel of a running upgrade (the export Stop): SIGTERM to its CLI, which
-   * ends the transaction before COMMIT and answers `Cancelled`; the job keeps
-   * reading that reply, and the reply decides (a Cancel that lands too late
-   * reads `upgraded`). A Stop before the CLI was spawned signals it as soon
-   * as its pid is known (LayerFS masks SIGINT/SIGTERM right after parsing, so
-   * an earlier kill reads Unknown, never a false Cancelled). A Stop whose kill
-   * failed is tried again by the next press. Refused at `commit`, the point of
-   * no return, and for a job that is not a running upgrade.
+   * Stop of a running job, any kind: SIGTERM to its CLI, which LayerFS turns
+   * into a stop at its next safe point (`Stopped`, nothing committed; an
+   * upgrade ends its transaction before COMMIT and answers `Cancelled`). The
+   * job keeps reading that reply, and the reply decides (a Stop that lands
+   * too late reads as finished). A move's two halves are two CLIs: a Stop
+   * between them keeps the second from starting. A Stop before the CLI was
+   * spawned takes it out of its queue, so no process starts and it ends
+   * stopped; one pressed as it spawns signals it once its pid is known. A Stop whose kill
+   * failed is tried again by the next press. Refused past the job's point of
+   * no return ({@link NO_STOP}) and for a job that has ended.
    */
   stop(id: string) {
-    const job = this.own(id)
+    const job = this.jobs.get(id)
     if (!job) throw refuse(404, 'NotFound', 'no such job: it ended long ago or another host started it')
-    if (job.kind !== 'upgrade') throw refuse(409, 'Conflict', 'Only a Store upgrade can be cancelled')
-    if (job.ended) throw refuse(409, 'Conflict', 'This upgrade has already ended')
-    if (job.phase === 'commit') throw refuse(409, 'Busy', 'The upgrade is finishing (commit) and can no longer be cancelled')
+    if (job.ended) throw refuse(409, 'Conflict', job.kind === 'upgrade' ? 'This upgrade has already ended' : `This ${job.kind} has already ended`)
+    // past its point of no return (NO_STOP) a stop can't leave the Store as it was: refused
+    if (job.kind === 'upgrade' && job.phase === 'commit') throw refuse(409, 'Busy', 'The upgrade is finishing (commit) and can no longer be cancelled')
+    // a restore's install is one rename (LayerFS marks it uncertain)
+    if (job.kind === 'restore' && job.phase === 'install') throw refuse(409, 'Busy', 'The restore is installing and can no longer be stopped')
+    if (pastStop(job)) throw refuse(409, 'Busy', `The ${job.kind} is in ${job.phase} and can no longer be stopped`)
     const first = !job.stopping
     job.stopping = true
+    // still waiting its turn: it leaves the queue and never starts (refused Stopped, nothing changed)
+    if (!job.pid) this.waits.get(job.id)?.abort()
     // a later press retries a kill that did not go through
     this.signal(job)
     if (first) {
+      job.rev = (job.rev ?? 0) + 1
       this.jobStore.save()
       this.event({ type: 'storage-job', job: { ...job } })
     }
@@ -710,7 +957,7 @@ export class Storage {
   }
 
   /**
-   * SIGTERM to a stopping upgrade's CLI once its pid is known. It counts as
+   * SIGTERM to a stopping job's CLI once its pid is known. It counts as
    * sent only when the kill went through (or the process is already gone,
    * ESRCH: its reply is on its way); any other failure leaves it to the next
    * Stop. The reply decides how the job ends either way.
@@ -722,13 +969,13 @@ export class Storage {
       this.signalled.add(job.id)
     } catch (error: any) {
       if (error?.code === 'ESRCH') this.signalled.add(job.id)
-      else this.log(`[storage] upgrade ${job.store}: SIGTERM to ${job.pid} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
+      else this.log(`[storage] ${job.kind} ${job.store}: SIGTERM to ${job.pid} failed: ${error?.code ?? ''} ${error?.message ?? error}`)
     }
   }
 
   /** @param auto - the host's own look at startup (marked `auto`), not a person's Check. */
   async inspect(id: string, auto = false) {
-    const job = this.own(id)
+    const job = this.jobs.get(id)
     if (!job || !job.ended) throw refuse(409, 'ConnectBusy', 'Wait for a completed job before inspecting recovery')
     job.observation = { ...await inspectJob(this.lfs, job, (await cliFeatures(this.host)).storeFormat), ...(auto ? { auto: true } : {}) }
     const value = job.observation.value
@@ -741,7 +988,7 @@ export class Storage {
   }
 
   async retry(id: string) {
-    const old = this.own(id)
+    const old = this.jobs.get(id)
     if (!old?.observation?.action) throw refuse(409, 'InspectRequired', 'Inspect the current Store before choosing recovery')
     const job = await this.inspect(id)
     if (!job.observation.action) throw refuse(409, 'RecoveryUnavailable', 'The fresh observation does not permit this recovery')

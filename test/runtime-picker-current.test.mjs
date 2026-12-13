@@ -47,7 +47,7 @@ const CLI = '/Users/me/layerfs-builds/a4df65c303/bin/layerfs'
 
 test('the picker\'s CLI field shows the saved CLI, and the cache saved in Settings', () => {
   const html = render({ cli: CLI, source: 'settings', cacheHome: '/Users/me/.cache-images', cacheHomeSource: 'settings' })
-  const inputs = (h) => [...h.matchAll(/<input placeholder="([^"]*)" readonly="" value="([^"]*)"\/>/g)].map((m) => ({ placeholder: m[1], value: m[2] }))
+  const inputs = (h) => [...h.matchAll(/<input placeholder="([^"]*)" readOnly="" value="([^"]*)"\/>/g)].map((m) => ({ placeholder: m[1], value: m[2] }))
   assert.deepEqual(inputs(html).map((i) => i.value), [CLI, '/Users/me/.cache-images'])
   // a cache not saved in Settings is the placeholder, never a value that would be saved back
   const inherited = render({ cli: CLI, source: 'settings', cacheHome: '/Users/me/.cache', cacheHomeSource: 'default' })

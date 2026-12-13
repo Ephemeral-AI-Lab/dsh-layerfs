@@ -123,6 +123,8 @@ export function hostStatus(s: Pick<StoreRow, 'state' | 'reason' | 'message' | 'p
  */
 export function connectFailure(code: string, step: string | null | undefined, nameTaken = true): { key: StorageKey, field: 'address' | 'password' | 'name' | null } {
   if (code === 'Exists') return nameTaken ? { key: 'cdNameTaken', field: 'name' } : { key: 'cdSameDatabase', field: 'address' }
+  // stopped while it waited its turn (host-calls.ts): nothing was tried
+  if (code === 'Stopped') return { key: 'callStoppedNothing', field: null }
   switch (testStep(step)) {
     case 'address': case 'connection': return { key: 'pgErrAddress', field: 'address' }
     case 'tls': return { key: 'pgErrTls', field: 'address' }

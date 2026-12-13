@@ -37,6 +37,7 @@ import dcss from '../ui/dialog.module.css'
 import { blockedOf, glyphOs } from './Board.tsx'
 import { MachineGlyph } from './icons.tsx'
 import { useMachinesContext } from './context.tsx'
+import { useMachineJobOf, useMachineJobs } from './machine-jobs.ts'
 import type { NewSandbox } from './controller.ts'
 import { downReason, machineState, thingLook, type AvailableView, type MachineInfo, type MachineSandbox, type ProjectSummary, type SandboxInfo } from './model.ts'
 import { HOST_TARGET, attachedNowhere, failedCreate, firstPick, foldRows, machineFit, machineRows, mountBlocker, mountLabel, mountTargets, type MachineFit } from './mount-form.ts'
@@ -84,7 +85,7 @@ type TargetState =
   | { kind: 'ready', info: SandboxInfo }
   | { kind: 'gone' | 'broken', info: SandboxInfo | null, why: string | null }
 
-export function MountForProjectDialog({ project, machine: onMachine, sandbox: initialSandbox, branch, onClose, onMounted, branchName }: {
+export function MountForProjectDialog({ project, machine: onMachine, sandbox: initialSandbox, branch, session, onClose, onMounted, branchName }: {
   /** `<store>/<project>`: the project mounted (fixed). Absent: any project the chosen Sandbox's machine can mount. */
   project?: string | undefined
   /** Only this machine (a machine's Workspaces tab). */
@@ -93,17 +94,19 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
   sandbox?: string | undefined
   /** The Branch the new Workspace forks from (the conversation's). */
   branch?: string | undefined
+  /** Mounted for this conversation's agent (its Workspaces tab): LayerFS records the conversation as its caller. Absent: the app mounts it. */
+  session?: string | undefined
   onClose: () => void
   /** The new Workspace's handle, `<sandbox>:<name>`. */
   onMounted: (ws: string) => void
   /** A session Branch (`dsh.<hex>`) by its chat's title, in the Branch picker. */
   branchName?: ((branch: string) => string | undefined) | undefined
 }): ReactNode {
-  const { t, projects: readProjects, activate, useMachines, useCreations, useStartups, refusal, api, reload, storageT } = useMachinesContext()
+  const { t, projects: readProjects, activate, useMachines, useCreations, refusal, api, reload, storageT } = useMachinesContext()
   // the machines view is read while the dialog is open (the machine rows, their Sandboxes, New Sandbox's machines)
   useEffect(() => activate(), [activate])
   const fleet = useMachines((s) => (s.data?.available ? s.data : null))
-  const startups = useStartups((all) => all)
+  const jobs = useMachineJobs(api)
   const [summary, setSummary] = useState<{ project: ProjectSummary | null, error: unknown } | null>(project ? null : { project: null, error: null })
   useEffect(() => {
     if (!project) return
@@ -124,10 +127,10 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
     const shown = fleet.machines.filter((m) => !onMachine || m.name === onMachine)
     return machineRows(shown.map((m) => {
       const block = blockedOf(m, fleet)
-      const starting = startups[m.name]?.status === 'running'
+      const starting = jobs.some((j) => j.name === m.name && !j.ended && j.kind !== 'load-image')
       return { m, fit: machineFit(m, fixed, pg, { block: block ? (engineStart(m, block, osOfView(fleet)) ? 'engine' : true) : false, starting }) }
     }))
-  }, [fleet, onMachine, fixed, pg, startups])
+  }, [fleet, onMachine, fixed, pg, jobs])
   const fits = useMemo(() => rows.map((r) => r.fit), [rows])
   // the long tail (stopped machines the Store is not attached to; many that can never take it) behind one row
   const fold = useMemo(() => foldRows(rows), [rows])
@@ -245,7 +248,7 @@ export function MountForProjectDialog({ project, machine: onMachine, sandbox: in
       </div>
       {/* the project alone mounts anywhere; else the form follows the chosen machine (its projects) */}
       <NewWorkspace key={project ? 'project' : formMachine ?? ''} info={info} taken={info.workspaces.map((w) => w.name ?? '').filter(Boolean)} project={project} branch={branch}
-        hideTitle branchName={branchName} onCancel={onClose} where={list} waiting={waiting}
+        hideTitle branchName={branchName} session={session} onCancel={onClose} where={list} waiting={waiting}
         submitWords={submitWords} onMounted={(ws) => { rememberSandbox(scope, target); onMounted(ws) }} />
       {makingRow && (
         <NewSandboxDialog machine={makingRow.m} prefer={makingRow.m.name} within={[makingRow.m.name]} taken={(fleet?.sandboxes ?? []).map((b) => b.name)}
@@ -305,11 +308,11 @@ export function MachineRow({ m, fit, view, store, project, host, hostMachine, ho
   m: MachineInfo, fit: MachineFit, view: AvailableView, store: string, project: ProjectSummary | null, host: boolean, hostMachine: string | null, hostName: string, selected: boolean
   onChoose: () => void, children: ReactNode
 }): ReactNode {
-  const { t, tw, kind, stateWord, useStartups } = useMachinesContext()
-  const startup = useStartups((all) => all[m.name])
+  const { t, tw, kind, stateWord, api } = useMachinesContext()
+  const job = useMachineJobOf(api, m.name)
   const { run, pending: localPending, error } = useMachineRun()
   const attach = useAttach(store, m, run)
-  const pending = localPending ?? (startup?.status === 'running' ? startup.kind : null)
+  const pending = localPending ?? (job && !job.ended ? job.kind : null)
   const look = machineState(m, view.live[m.name])
   const stateLabel = pending === 'start' || (fit.kind === 'busy' && look.op?.name.endsWith('start')) ? t('starting') : stateWord(look)
   const block = blockedOf(m, view)
