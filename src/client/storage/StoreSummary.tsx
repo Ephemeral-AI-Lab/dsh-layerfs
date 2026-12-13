@@ -35,7 +35,9 @@ export function relative(at: number | null | undefined, now: number, lang: strin
   const s = Math.round((ms - now) / 1000)
   const f = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' })
   const a = Math.abs(s)
-  return a < 45 ? f.format(0, 'second') : a < 3600 ? f.format(Math.round(s / 60), 'minute') : a < 86400 ? f.format(Math.round(s / 3600), 'hour') : f.format(Math.round(s / 86400), 'day')
+  const text = a < 45 ? f.format(0, 'second') : a < 3600 ? f.format(Math.round(s / 60), 'minute') : a < 86400 ? f.format(Math.round(s / 3600), 'hour') : f.format(Math.round(s / 86400), 'day')
+  // English's short style abbreviates with a dot ("5 min. ago"); every other "ago" on these pages has none
+  return lang.startsWith('en') ? text.replace(/\.(?=\s|$)/g, '') : text
 }
 
 /** Every Workspace mounting one of the Store's projects now, by project. */

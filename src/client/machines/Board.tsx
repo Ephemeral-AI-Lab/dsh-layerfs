@@ -13,7 +13,7 @@ import { useMachinesContext } from './context.tsx'
 import { MachineGlyph } from './icons.tsx'
 import type { View } from './context.tsx'
 import { creatingOn, storeLines } from './Inventory.tsx'
-import { diskSize, gib, machineState, otherBuildOf, otherBuildWords, runtimeOf, sandboxesOn, unreadableNamed, unreportedDiskKey, type AvailableView, type MachineInfo } from './model.ts'
+import { creationKept, diskSize, gib, machineState, otherBuildOf, otherBuildWords, runtimeOf, sandboxesOn, unreadableNamed, unreportedDiskKey, type AvailableView, type MachineInfo } from './model.ts'
 import { engineStart, machineBlock, hostGlyphOs, osOfView, stepReasons, type Readiness } from './needs.ts'
 import { MachineDialogs, MachineJobBar, MachineMenu, MachineStateChip, PowerButton, useMachineRun } from './parts.tsx'
 import { useMachineJobOf, useMachineJobs } from './machine-jobs.ts'
@@ -175,7 +175,8 @@ function HoldsCell({ m, view }: { m: MachineInfo, view: AvailableView }): ReactN
   const sandboxes = sandboxesOn(view, m)
   const creations = useCreations((all) => all)
   const stores = storeLines(view, m).length
-  const boxes = sandboxes.length + creatingOn(creations, m.name, sandboxes).length
+  // a create whose Sandbox already has its record (state busy, op create) is that record: count each name once
+  const boxes = new Set([...sandboxes.map((b) => b.name), ...creatingOn(creations, m.name, sandboxes).filter((c) => !creationKept(c)).map((c) => c.input.name)]).size
   return (
     <span className={css.cellStack}>
       <span className={css.cellText} data-holds="stores">{stores === 0 ? t('holdsNoStores') : t(stores === 1 ? 'holdsStoreOne' : 'holdsStores', { n: String(stores) })}</span>

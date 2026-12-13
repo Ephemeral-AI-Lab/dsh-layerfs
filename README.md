@@ -72,6 +72,13 @@ The session is now bound to `hello/app`: its header shows the project picker, an
 **Trajectory**, **Files**, **History** and **Workspaces** tabs show what the agent did. The
 project is also on **LayerFS › Home**. The manual steps are under [Install](#install).
 
+**Watch it.** A three-minute tour (2:50): the pages, then making a Store, a project, a
+Sandbox and a Workspace, then what an agent's conversation shows.
+
+<p align="center">
+  <a href="docs/guide/video/feature-tour.mp4"><img src="docs/guide/video/feature-tour.png" alt="Watch the three-minute tour of LayerFS × DSH" width="720"></a>
+</p>
+
 ## Sessions use projects
 
 There is one kind of conversation: an ordinary DSH session, in a DSH workspace, with

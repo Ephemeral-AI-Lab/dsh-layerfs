@@ -14,10 +14,13 @@ import { PREVIEW_MAX, TOOL_DESCRIPTION_MAX } from '../../shared/trajectory.ts'
 import type { PromptDiffAnswer, ToolsChange, TraceCheckpoint, TraceOp, TraceVersion, TrajectoryDetail, TrajectoryRecord, TrajectoryTool } from '../../shared/trajectory.ts'
 import type { Translate } from './locale.ts'
 import { clock, durationText, KindCell, opOutcome, toolsDelta, Version, type OpenVersion } from './TrajectoryParts.tsx'
-import { checkpointActions, checkpointTargets, checkpointVersion, shortBranch, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
+import type { CheckpointEntry } from './trajectory-model.ts'
+import { checkpointActions, checkpointEntries, checkpointTargets, checkpointVersion, shortBranch, compactNumber, opCommand, prettyArgs, SAVES, toolEntries } from './trajectory-model.ts'
 import css from './trajectory.module.css'
 import { dateTime } from '../ui/locale-sync.ts'
 import { OpProject, opProject, ProjectMarksContext } from './project-marks.tsx'
+import { ProjectTag } from './ProjectPicker.tsx'
+import { projectHue } from './session-projects.ts'
 
 /** What the inspector shows. */
 export type Inspected =
@@ -121,10 +124,19 @@ function Truncated({ detail, field, t }: { detail: TrajectoryDetail | undefined,
   return detail?.truncated?.includes(field) ? <p className={css.note}>{t('trajTruncated')}</p> : null
 }
 
-/** A version with an explicit "Open in History" action. */
-function VersionLine({ version, t, onOpen }: { version: TraceVersion, t: Translate, onOpen: OpenVersion }): ReactNode {
+/** A checkpoint entry's project: its tag in the session's colour, or its name when the session does not list it. */
+function EntryProject({ project }: { project: string }): ReactNode {
+  const marks = useContext(ProjectMarksContext)
+  return marks?.list.some((p) => p.project === project)
+    ? <ProjectTag project={project} hue={projectHue(marks.list, project)} />
+    : <span className={css.muted}>{project}</span>
+}
+
+/** A version with an explicit "Open in History" action (and its project, for a checkpoint entry of a turn that wrote several). */
+function VersionLine({ version, t, onOpen, project }: { version: TraceVersion, t: Translate, onOpen: OpenVersion, project?: string }): ReactNode {
   return (
     <li className={css.versionLine}>
+      {project ? <EntryProject project={project} /> : null}
       <Version version={version} t={t} onOpen={onOpen} />
       <span className={css.muted}>{t(`trajEffect_${version.effect}`)}</span>
       {version.branch ? <span className={css.muted}>{t('trajBranch')} <BranchName branch={version.branch} t={t} /></span> : null}
@@ -533,6 +545,16 @@ export function CheckpointActions({ api, sessionId, checkpoint, turn, branch, t 
 }
 type CheckpointTarget = ReturnType<typeof checkpointTargets>[number]
 
+/**
+ * One entry of a checkpoint that saved several Branches, as a version: its own head and Branch, and its own
+ * effect (the checkpoint's changed count is the sum over entries, so an entry that changed nothing is not "created").
+ */
+export function entryVersion(version: TraceVersion, e: CheckpointEntry): TraceVersion {
+  const { branch: _checkpointBranch, ...rest } = version
+  const effect = version.effect === 'referenced' || e.changed === undefined ? version.effect : e.changed > 0 ? 'created' : 'unchanged'
+  return { ...rest, id: e.head, kind: 'Commit', effect, ...(e.branch ? { branch: e.branch } : {}) }
+}
+
 export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLogs, api, turn, branch }: {
   checkpoint: TraceCheckpoint, tab: Tab, t: Translate, onOpen: OpenVersion, sessionId: string
   onOpenLogs?: ((tag: string) => void) | undefined
@@ -541,14 +563,24 @@ export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLo
   if (tab === 'layerfs') return <OpsList ops={checkpoint.op ? [checkpoint.op] : []} sessionId={sessionId} step="host.checkpoint" t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
   if (tab === 'timing') return <Timing t={t} start={checkpoint.op?.at ?? checkpoint.at} end={checkpoint.op?.at !== undefined && checkpoint.op.ms !== undefined ? checkpoint.op.at + checkpoint.op.ms : undefined} />
   const version = checkpointVersion(checkpoint)
+  // A turn that wrote several Branches (in one project or several): one version per entry, each with its
+  // project and Branch, opening History in that project. The checkpoint's own commit is only the first entry's.
+  const entries = checkpointEntries(checkpoint)
+  const several = entries.length > 1 && !!version
   return (
     <dl className={css.fields}>
       <Field label={t('trajMessage')}>{checkpoint.message}</Field>
       {checkpoint.error
         ? <Field label={t('trajStatus')}><span className={css.warnText}>{t('trajFailed', { code: checkpoint.error.code })} {checkpoint.error.message}</span></Field>
         : SAVES.has(checkpoint.kind) ? <Field label={t('trajStatus')}>{checkpoint.changed > 0 ? t('trajChanged', { n: checkpoint.changed }) : t('trajUnchanged')}</Field> : null}
-      {checkpoint.branch ? <Field label={t('trajBranch')}><BranchName branch={checkpoint.branch} t={t} /></Field> : null}
-      {version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
+      {checkpoint.branch && !several ? <Field label={t('trajBranch')}><BranchName branch={checkpoint.branch} t={t} /></Field> : null}
+      {several
+        ? <Field label={t('trajVersion')}><ul className={css.versionList}>{entries.map((e) => (
+          <VersionLine key={`${e.project}:${e.branch}:${e.head}`} project={e.project || undefined} t={t}
+            version={entryVersion(version, e)}
+            onOpen={onOpen && e.project ? (v) => onOpen(v, e.project) : onOpen} />
+        ))}</ul></Field>
+        : version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
       {checkpoint.inherited ? <Field label={t('trajOrigin')}>{t('trajInherited')}</Field> : null}
       <dd className={css.fieldWide}><CheckpointActions api={api} sessionId={sessionId} checkpoint={checkpoint} turn={turn} branch={branch} t={t} /></dd>
     </dl>

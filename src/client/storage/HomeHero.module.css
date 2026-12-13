@@ -291,7 +291,8 @@
   color: var(--ov-ink-secondary, var(--dsw-alias-label-secondary));
 }
 
-.actionButton,
+/* button.: as specific as .storeActions > button, so DSH's own Button size (.sm, loaded later) does not win on the other tabs */
+button.actionButton,
 .storeActions > button {
   display: inline-flex;
   align-items: center;
@@ -639,7 +640,7 @@
     height: var(--lfs-tap, 44px);
   }
 
-  .actionButton,
+  button.actionButton,
   .storeActions > button,
   .statusActions button {
     height: var(--lfs-tap, 44px);
