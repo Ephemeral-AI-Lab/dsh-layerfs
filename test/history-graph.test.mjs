@@ -118,6 +118,21 @@ test('treeLayout: a Branch forked from its parent\'s last checkpoint carries on 
   assert.equal(layout.reach, 2)
 })
 
+test('HistoryGraph: main\'s line runs on to the newest step, past its last Layer', () => {
+  // #125, project/layerfs 2026-12-17: gh-1287 forked from main's last Layer and saved ~14 steps later; its sprout
+  // ran along lane 0 past main's last Layer, where nothing covered it, so main seemed to go on in gh-1287's colour.
+  const tsx = readFileSync(join(root, 'src/client/files/HistoryGraph.tsx'), 'utf8')
+  assert.match(tsx, /const mainEnd = Math\.max\(layout\.layers\.at\(-1\)\?\.slot \?\? 0, layout\.rows\.length - 1\)/)
+  assert.match(tsx, /<path className=\{css\.mainLine\} d=\{`M\$\{X\(0\)\} 0H\$\{X\(mainEnd\)\}`\} \/>/)
+  // and every Branch, checkpoint and sprout sits at or before that newest step
+  const branches = [branch('main', '32a'), branch('w', 'c3', '32a'), branch('long', 'l9', '32a')]
+  const pages = { main: page([commit('32a', 'main', null, { at: null })], null, '32a'), w: run('w', ['c1', 'c3'], '32a'), long: run('long', ['l9'], '32a') }
+  const layout = treeLayout(branches, pages)
+  assert.equal(layout.layers.at(-1).slot, 0)
+  assert.equal(layout.byName.get('long').fork, 0, 'long leaves main at its only Layer')
+  assert.equal(Math.max(...layout.branches.map((b) => b.last)), layout.rows.length - 1)
+})
+
 test('treeLayout: Branches that run one after another reuse lanes', () => {
   const branches = [branch('main', '32a')]
   const pages = { main: page([commit('32a', 'main', null, { at: null })], null, '32a') }
