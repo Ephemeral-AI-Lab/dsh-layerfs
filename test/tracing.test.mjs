@@ -154,24 +154,22 @@ test('a merge receipt rebuilt from its line reads fast_forward from the stored a
   assert.deepEqual(receiptFromLine(line, identity, 'x1', undefined, false).versions, [{ kind: 'Commit', id, effect: 'created' }])
   assert.deepEqual(receiptFromLine(line, identity, 'x1').versions, [{ kind: 'Commit', id, effect: 'referenced' }])
 })
-test('an exec exit code comes from the 2.0 result JSON, or from a --stream call\'s own exit', () => {
+test('an exec exit code comes from the 2.0 result JSON, or from the process exit of an answered call', () => {
   const out = (stdout, exit) => ({ tag: 't', stdout, exit, bytes: { stdout: stdout.length, stderr: 0 } })
   assert.equal(exitOfOutput(out('{"exit_code":3,"stdout":"hi\\n","exec":"exec-1"}\n', 3)), 3)
   assert.equal(exitOfOutput(out('{"exit_code":3}', 7)), 3, 'the result wins')
   assert.equal(exitOfOutput(out('raw output\n', 2)), undefined, 'no result: the process exit alone is not trusted')
-  assert.equal(exitOfOutput(out('raw output\n', 2), true), 2)
-  assert.equal(exitOfOutput(out('', 0), true), 0)
-  assert.equal(exitOfOutput({ ...out('', 125), refusal: { code: 'Busy' } }, true), undefined, '125 with a refusal: LayerFS refused, not the command')
-  assert.equal(exitOfOutput(out('raw\n', 125), true), 125, '125 and no refusal: the command\'s own')
   assert.equal(exitOfOutput(out('{"exit_code":125}', 125)), 125)
   assert.equal(exitOfOutput({ missing: true }, true), undefined)
-  // the readable form (LayerFS main into a pipe without --json, layerfs#899): no result line, and LayerFS
-  // exits with the command's own code, so the process exit counts once the call log line says it answered
-  assert.equal(exitOfOutput(out('raw output\n', 2), false, true), 2, 'answered, readable form: the process exit is the command\'s')
-  assert.equal(exitOfOutput(out('', 0), false, true), 0, 'a command that printed nothing')
-  assert.equal(exitOfOutput({ ...out('layerfs: refused\n', 125), refusal: { code: 'Busy' } }, false, true), undefined)
-  assert.equal(exitOfOutput(out('{"stdout":"x"}\n', 0), false, true), undefined, 'a result line without exit_code (killed): not the process exit')
-  assert.equal(exitOfOutput(out('{"exit_code":4}\n', 9), false, true), 4, 'a result line still wins')
+  // the readable form (no --json, layerfs#899): no result line, and LayerFS exits with the
+  // command's own code, so the process exit counts once the call log line says it answered
+  assert.equal(exitOfOutput(out('raw output\n', 2), true), 2, 'answered, readable form: the process exit is the command\'s')
+  assert.equal(exitOfOutput(out('', 0), true), 0, 'a command that printed nothing')
+  assert.equal(exitOfOutput(out('raw\n', 125), true), 125, '125 and no refusal: the command\'s own')
+  assert.equal(exitOfOutput({ ...out('', 125), refusal: { code: 'Busy' } }, true), undefined, '125 with a refusal: LayerFS refused, not the command')
+  assert.equal(exitOfOutput({ ...out('layerfs: refused\n', 125), refusal: { code: 'Busy' } }, true), undefined)
+  assert.equal(exitOfOutput(out('{"stdout":"x"}\n', 0), true), undefined, 'a result line without exit_code (killed): not the process exit')
+  assert.equal(exitOfOutput(out('{"exit_code":4}\n', 9), true), 4, 'a result line still wins')
 })
 test('concurrent SDK calls keep exact tool identity, host origin and failed outcomes in the smaller receipt', async () => {
   const receipts = []
@@ -222,7 +220,7 @@ test('receipts from call log lines: one per tagged line, versions only for saves
 test('managed CLI is a bash script: tag, stdin, streams, exit and raw outputs', async () => {
   const dir = mkdtempSync(join(root, 'native-'))
   const cli = join(dir, 'fake.mjs')
-  // Echo stdin and the tag; `fail` refuses (125 + a refusal frame on stderr), `exit3` exits 3 (a streamed command's code).
+  // Echo stdin and the tag; `fail` refuses (125 + a refusal frame on stderr), `exit3` exits 3 (the command's own code).
   writeFileSync(cli, `#!/usr/bin/env node\nlet input='';process.stdin.on('data',d=>input+=d);process.stdin.on('end',()=>{console.log(JSON.stringify({commit:'${id}',tag:process.env.LAYERFS_LOGS_TAG??null,caller:process.env.LAYERFS_CALLER??null,input,root:process.env.LAYERFS_ROOT??null,home:process.env.LAYERFS_HOME??null}));process.stderr.write('note\\n');if(process.argv.includes('fail')){process.stderr.write(JSON.stringify({error:'Busy',message:'busy'})+'\\n');process.exitCode=125}else if(process.argv.includes('exit3'))process.exitCode=3})`, { mode: 0o700 })
   const command = managedCli({ root: dir, cli, home: join(dir, 'home'), outputs: join(dir, 'trace', 'outputs') })
   assert.match(readFileSync(command, 'utf8'), /^#!\/bin\/bash\n/, 'no node per call')
@@ -242,7 +240,7 @@ test('managed CLI is a bash script: tag, stdin, streams, exit and raw outputs', 
   assert.equal(hasOutput(outputs, answer.tag), true)
   const refused = await run(command, ['file', 'write', 'p', 'b', '/x', 'fail'], env)
   assert.equal(refused.code, 125)
-  const three = await run(command, ['workspace', 'exec', 'sb:w', 'false', '--stream', 'exit3'], env)
+  const three = await run(command, ['workspace', 'exec', 'sb:w', 'false', 'exit3'], env)
   assert.equal(three.code, 3)
   await new Promise(resolve => setTimeout(resolve, 100))
   const refusedTag = JSON.parse(refused.stdout).tag

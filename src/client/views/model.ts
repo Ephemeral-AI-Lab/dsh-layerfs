@@ -801,7 +801,7 @@ export function stamp(seconds: number): string {
  * words are the same on every line). Anything else stays as typed.
  */
 export function innerCommand(command: string): string {
-  const m = /^\s*(?:"\$\{?DSH_LAYERFS_CLI\}?"|\$\{?DSH_LAYERFS_CLI\}?|layerfs)\s+workspace\s+exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(?:--\s+)?('(?:[^']|'\\'')*'|"(?:[^"\\]|\\.)*")(?:\s+--stream)?\s*$/.exec(command)
+  const m = /^\s*(?:"\$\{?DSH_LAYERFS_CLI\}?"|\$\{?DSH_LAYERFS_CLI\}?|layerfs)\s+workspace\s+exec\s+(?:"[^"]*"|'[^']*'|\S+)\s+(?:--\s+)?('(?:[^']|'\\'')*'|"(?:[^"\\]|\\.)*")\s*$/.exec(command)
   if (!m) return command
   const q = m[1]
   return q.startsWith("'") ? q.slice(1, -1).replaceAll("'\\''", "'") : q.slice(1, -1).replace(/\\(.)/g, '$1')
@@ -814,7 +814,7 @@ const WS_VAR = /"\$\{?DSH_LAYERFS_WS\}?"|\$\{?DSH_LAYERFS_WS\}?/g
  * A command as a terminal should show it: each plain `workspace exec`
  * reduced to what it ran ({@link innerCommand}), the plugin's variables
  * replaced (`$DSH_LAYERFS_CLI` → `layerfs`, `$DSH_LAYERFS_WS` → the
- * workspace's name) and `--stream` dropped.
+ * workspace's name).
  */
 export function sanitizeCommand(command: string, wsName: string): string {
   return command.split('\n').map((line) => topLevelAnd(line)
@@ -822,7 +822,7 @@ export function sanitizeCommand(command: string, wsName: string): string {
     .filter((part) => !/^test\s+-n\s+("\$\{?DSH_LAYERFS_WS\}?"|\$\{?DSH_LAYERFS_WS\}?)$/.test(part))
     .map((part) => {
       const inner = innerCommand(part)
-      return inner !== part ? inner : part.replace(CLI_VAR, 'layerfs').replace(WS_VAR, wsName).replace(/\s+--stream(?=\s|$)/g, '')
+      return inner !== part ? inner : part.replace(CLI_VAR, 'layerfs').replace(WS_VAR, wsName)
     })
     .join(' && ')).join('\n').trim()
 }
@@ -865,7 +865,7 @@ export function toolResult(text: string): { stdout: string, stderr: string, exit
 }
 
 export function execWords(argv: readonly string[]): string | null {
-  const words = argv.slice(3).filter((w) => w !== '--' && w !== '--stream')
+  const words = argv.slice(3).filter((w) => w !== '--')
   return words.length && !words.some((w) => w.startsWith('<')) ? words.join(' ') : null
 }
 

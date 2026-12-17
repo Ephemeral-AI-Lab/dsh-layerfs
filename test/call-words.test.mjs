@@ -19,7 +19,6 @@ test('render: canonical order, front-end switches and `--` dropped, Bool flags b
   assert.deepEqual(L.renderCall(['file', 'write', '--message', 'save it', '--mode', '420', '--', 'demo/app', 'main', 'src/a.ts'], 5321),
     ['file', 'write', 'demo/app', 'main', 'src/a.ts', '<5321 bytes>', '--message', '<7 bytes>', '--mode', '420'])
   assert.deepEqual(L.renderCall(['workspace', 'exec', '--events', '--exec-id', 'e1', '--', 'ws1', 'npm test']), ['workspace', 'exec', 'ws1', '<8 bytes>', '--exec-id', 'e1'])
-  assert.deepEqual(L.renderCall(['workspace', 'exec', 'ws1', 'ls', '--stream']), ['workspace', 'exec', 'ws1', '<2 bytes>', '--stream'])
   assert.deepEqual(L.renderCall(['workspace', 'commit', '--force=true', '--json', '--', 'ws']), ['workspace', 'commit', 'ws', '--force'])
   assert.deepEqual(L.renderCall(['commit', 'diff', '--paths-only=false', '--', 'p', 'a', 'b']), ['commit', 'diff', 'p', 'a', 'b'])
   assert.deepEqual(L.renderCall(['workspace', 'exec_cancel', 'ws', 'e1', '--progress']), ['workspace', 'exec-cancel', 'ws', 'e1'])
