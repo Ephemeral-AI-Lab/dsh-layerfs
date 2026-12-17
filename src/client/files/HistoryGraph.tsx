@@ -491,7 +491,10 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
   }
   const dim = (name: string) => !!lit && !lit.has(name)
   const selectedRow = selected ? layout.byId.get(selected) : undefined
-  const mainEnd = layout.layers.at(-1)?.slot ?? 0
+  // Main's line runs on past its last Layer to the newest step: main is still there, and a Branch
+  // forked from its head runs its sprout along lane 0 until it climbs (see `x0`). Ended at the last
+  // Layer, that sprout showed on its own and read as main going on in the Branch's colour (#125).
+  const mainEnd = Math.max(layout.layers.at(-1)?.slot ?? 0, layout.rows.length - 1)
   let lastLayerLabel = -Infinity
   const inView = Math.min(count, Math.round(size.width / (k || 1)))
   const tipBranch = hover ? layout.byName.get(hover.branch) : undefined
