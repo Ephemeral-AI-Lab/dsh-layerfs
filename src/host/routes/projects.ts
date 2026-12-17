@@ -70,6 +70,8 @@ const HISTORY_WIDE_PAGE = 100
 const HISTORY_COUNTS_KEPT = 2048
 /** Commits whose Branch is kept (`Projects.madeOn`). */
 const MADE_ON_KEPT = 20000
+/** Source Commit times kept (`Projects.sourceAt`). */
+const SOURCE_AT_KEPT = 20000
 /** How many of a Branch's newest Commits one `commit list` reads to name the authors of file history and blame rows. */
 const AUTHOR_SEED = 200
 
@@ -501,6 +503,12 @@ export class Projects {
    * answer is kept, the oldest dropped past {@link MADE_ON_KEPT}.
    */
   readonly madeOn = new Map<string, string | null>()
+  /**
+   * `<project> <source commit>` -> that Commit's time (null when it records none), for the
+   * Layer published from it ({@link sourceTimes}). A Commit never changes, so every answer
+   * is kept, the oldest dropped past {@link SOURCE_AT_KEPT}; a refused read is not kept.
+   */
+  readonly sourceAt = new Map<string, number | null>()
   /**
    * `<project> <commit>` -> who made it (`caller`, null when LayerFS recorded none): every
    * `commit list` and `commit get` answer names it, file history and blame do not. A Commit
@@ -1414,6 +1422,7 @@ export class Projects {
       const head = await this.lfs.commit.get(project, commit, { branch, detail: true })
       const id = String(head?.commit ?? commit)
       const item = commitInfo({ ...head, commit: id }, branch)
+      if (branch === 'main') await this.sourceTimes(project, [item])
       // `?changes=0`: the caller reads the Commit's header only (a fork point named by
       // `source_branch`), so its diff is not read; the answer keeps the same shape.
       if (q.get('changes') === '0') return { item, changes: [], nextChanges: null }
@@ -1437,7 +1446,9 @@ export class Projects {
     const items = boundary < 0 ? all : all.slice(0, boundary)
     const parent = items.at(-1)?.parent
     const answer = { items: items.map((c) => commitInfo(c, branch)), head: at ?? items[0]?.id ?? null, next: page.more && boundary < 0 && parent !== fork ? parent ?? null : null }
-    if (cacheKey) {
+    // a page whose source read was refused is not kept: its next read tries again
+    const complete = branch === 'main' ? await this.sourceTimes(project, answer.items) : true
+    if (cacheKey && complete) {
       this.historyPages.set(cacheKey, answer)
       if (this.historyPages.size > HISTORY_PAGES_KEPT) this.historyPages.delete(this.historyPages.keys().next().value!)
     }
@@ -1482,6 +1493,32 @@ export class Projects {
     })()
     this.counting.set(flight, run)
     try { return await run } finally { this.counting.delete(flight) }
+  }
+
+  /**
+   * A Layer records no time (a publication to main answers `created_at` null), and the
+   * Branch it was published from is often gone (a sync Branch is plumbing), so the tree
+   * never loads its source Commit. Each Layer's `sourceTime` is that source Commit's own
+   * time: one `commit get` per source not yet in {@link sourceAt} (they queue on the Store's
+   * one CLI process like every read; about 15 ms each), then kept. A refused read leaves
+   * `sourceTime` null and answers false, so the caller keeps no page made with it.
+   */
+  async sourceTimes(project: string, items: any[]): Promise<boolean> {
+    let complete = true
+    await each(items.filter((c) => c.at === null && c.sourceCommit), WIDTH, async (c) => {
+      const key = `${project} ${c.sourceCommit}`
+      if (!this.sourceAt.has(key)) {
+        try {
+          const source = await this.lfs.commit.get(project, c.sourceCommit, { detail: true })
+          keep(this.sourceAt, key, msAt(source?.created_at), SOURCE_AT_KEPT)
+        } catch {
+          complete = false
+          return
+        }
+      }
+      c.sourceTime = this.sourceAt.get(key) ?? null
+    })
+    return complete
   }
 
   /**

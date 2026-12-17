@@ -939,6 +939,73 @@ test('commit detail: the diff is read only when the caller asks for the changes'
   } finally { rmSync(root, { recursive: true, force: true }) }
 })
 
+test("main's history: each Layer takes its source Commit's time, read once and kept (dsh-layerfs#127)", async () => {
+  const layer = (c) => `32${c.repeat(64)}`, source = (c) => `12${c.repeat(64)}`
+  // publications to main record no time; their sync Branches are removed, their source Commits are kept
+  const published = (c, parent) => ({ commit: layer(c), parent: parent ? layer(parent) : null, branch: 'main', via: 'publish', created_at: null, source_branch: `sync-${c}`, source_commit: source(c) })
+  const rows = [published('b', 'a'), published('a', null)]
+  const times = { [source('a')]: new Date(1000).toISOString(), [source('b')]: new Date(2000).toISOString() }
+  const asked = []
+  const impl = {
+    ...base,
+    commit: {
+      list: async () => ({ items: rows }),
+      get: async (_project, id) => {
+        asked.push(id)
+        const row = rows.find((r) => r.commit === id)
+        if (row) return row
+        if (!(id in times)) throw new Refusal('NotFound', 'no such Commit')
+        return { commit: id, branch: `sync-${id[2]}`, via: 'workspace', created_at: times[id] }
+      },
+      diff: async () => ({ items: [] }),
+    },
+  }
+  const { http, root } = fakeGroups(impl)
+  const key = encodeURIComponent('s1/p')
+  try {
+    const page = await http('GET', `/api/projects/${key}/history?branch=main`)
+    assert.equal(page.status, 200, JSON.stringify(page.body))
+    assert.deepEqual(page.body.items.map((c) => [c.at, c.sourceTime]), [[null, 2000], [null, 1000]], "each Layer's time is its source Commit's")
+    assert.deepEqual([...asked].sort(), [source('a'), source('b')])
+    // main moves: only the new Layer's source is read; one that cannot be read has no time and is asked again later
+    rows.unshift(published('c', 'b'))
+    asked.length = 0
+    const moved = await http('GET', `/api/projects/${key}/history?branch=main`)
+    assert.deepEqual(moved.body.items.map((c) => c.sourceTime), [null, 2000, 1000])
+    assert.deepEqual(asked, [source('c')])
+    times[source('c')] = new Date(3000).toISOString()
+    asked.length = 0
+    const later = await http('GET', `/api/projects/${key}/history?branch=main`)
+    assert.deepEqual(later.body.items.map((c) => c.sourceTime), [3000, 2000, 1000])
+    assert.deepEqual(asked, [source('c')])
+    // a source answered with no time is kept; a page read at a Commit is kept only when no source read was refused
+    rows.unshift(published('e', 'd'), published('d', 'c'))
+    times[source('e')] = null
+    asked.length = 0
+    const atE = `/api/projects/${key}/history?branch=main&at=${layer('e')}`
+    const first = await http('GET', atE)
+    assert.deepEqual(first.body.items.slice(0, 2).map((c) => c.sourceTime), [null, null])
+    assert.deepEqual([...asked].sort(), [source('d'), source('e')])
+    asked.length = 0
+    await http('GET', atE)
+    assert.deepEqual(asked, [source('d')], 'the refused source is read again; the one answered with no time is not')
+    times[source('d')] = new Date(4000).toISOString()
+    asked.length = 0
+    const whole = await http('GET', atE)
+    assert.deepEqual(whole.body.items.slice(0, 2).map((c) => c.sourceTime), [null, 4000])
+    assert.deepEqual(asked, [source('d')])
+    asked.length = 0
+    const kept = await http('GET', atE)
+    assert.deepEqual(asked, [], 'a page read at a Commit with every source answered is kept')
+    assert.deepEqual(kept.body.items.slice(0, 2).map((c) => c.sourceTime), [null, 4000])
+    // a Layer's header carries the kept time too, with no second read of its source
+    asked.length = 0
+    const header = await http('GET', `/api/projects/${key}/history?branch=main&commit=${layer('a')}&changes=0`)
+    assert.equal(header.body.item.sourceTime, 1000)
+    assert.deepEqual(asked, [layer('a')])
+  } finally { rmSync(root, { recursive: true, force: true }) }
+})
+
 test('project storage: a ledger of each save\'s counters from 2.0 commit list --detail pages (by cursor), then only new saves', async () => {
   const id = (c, n) => `12${String(n).padStart(3, '0')}${c.repeat(61)}`
   const layer = (n) => `32${String(n).padStart(3, '0')}${'f'.repeat(61)}`
