@@ -96,13 +96,3 @@ export function useSessionRoot(api: LayerfsApi, sessionId: string, source: Sessi
   return { root, byId, title, label, contentTick }
 }
 
-/** One focus request between views: JSON `{project?, branch?, commit?, path?}` (`project` makes it the active one first). */
-export interface ViewFocus { project?: string, branch?: string, commit?: string, path?: string }
-
-export function parseFocus(raw: string | undefined | null): ViewFocus | null {
-  if (!raw) return null
-  try {
-    const value = JSON.parse(raw)
-    return value && typeof value === 'object' ? value as ViewFocus : null
-  } catch { return null }
-}

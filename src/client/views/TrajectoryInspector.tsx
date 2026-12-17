@@ -309,10 +309,13 @@ function DetailState({ state, t }: { state: ReturnType<typeof useDetail>, t: Tra
   return null
 }
 
-function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLogs }: {
+/** A tool call's inspector body (exported for its own test). */
+export function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLogs }: {
   record: Extract<TrajectoryRecord, { kind: 'tool' }>, tab: Tab, detail: ReturnType<typeof useDetail>, t: Translate, onOpen: OpenVersion, layerfs: boolean
   sessionId: string, onOpenLogs?: ((tag: string) => void) | undefined
 }): ReactNode {
+  // a made version opens History in its call's project (as OpsList does), not the active one
+  const marks = useContext(ProjectMarksContext)
   const running = record.result === undefined && record.endedAt === undefined
   if (tab === 'payload') {
     return detail.detail
@@ -339,7 +342,11 @@ function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLo
     )
   }
   if (tab === 'timing') return <Timing t={t} start={record.at} end={record.endedAt} running={running} />
-  const created = record.ops.flatMap((op) => op.versions)
+  const created = record.ops.flatMap((op) => {
+    const project = marks ? opProject(op, marks.list) : null
+    const open: OpenVersion = onOpen && project ? (v) => onOpen(v, project) : onOpen
+    return op.versions.map((version) => ({ version, open }))
+  })
   return (
     <dl className={css.fields}>
       <Field label={t('trajStatus')}>
@@ -349,7 +356,7 @@ function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLo
       {record.summary ? <Field label={t('trajTab_payload')}><code className={css.mono}>{record.summary}</code></Field> : null}
       {record.result ? <Field label={t('trajTab_result')}><span className={clsx(css.clamp, record.isError && css.errorText)}>{record.result}</span></Field> : null}
       {layerfs ? <Field label={t('trajLayerfsCalls')}>{record.opsTotal !== undefined ? `${record.ops.length} / ${record.opsTotal}` : record.ops.length}</Field> : null}
-      {created.length ? <Field label={t('trajVersionsMade')}><ul className={css.versionList}>{created.map((v) => <VersionLine key={`${v.effect}:${v.id}`} version={v} t={t} onOpen={onOpen} />)}</ul></Field> : null}
+      {created.length ? <Field label={t('trajVersionsMade')}><ul className={css.versionList}>{created.map(({ version: v, open }) => <VersionLine key={`${v.effect}:${v.id}`} version={v} t={t} onOpen={open} />)}</ul></Field> : null}
     </dl>
   )
 }

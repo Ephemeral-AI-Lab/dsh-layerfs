@@ -53,9 +53,15 @@ Trajectory tab on screen throughout:
   suspend the stock row's browser entry `@deepseek-ai/dsh-client-ui-trajectory`
   with the cordis Loader's public `Entry.update({ disabled: true })`
   (`stock-trajectory.ts`). Its tab, Conversation target and stores stop with
-  its fiber. A Conversation target `trajectory` with `toolCallFocus` and no
-  event definitions takes the stock one's place, so Chat's "Inspect" opens
-  this view with the call id as `viewRequest.focus`.
+  its fiber. A Conversation target `trajectory` accepting `tool-call` and
+  `request`, with no event definitions, takes the stock one's place (also when
+  there is no stock entry to suspend), so Chat's "Inspect" opens this view with
+  `{ kind: 'tool-call', callId }` as `viewRequest.focus`, and a request's
+  `{ kind: 'request', turn, step }` selects that request (its step's assistant
+  record when the log has no request record, once the turn is loaded whole: a
+  page cut can leave the request on an older page). A request whose turn is
+  loaded whole and names neither, such as a step whose retries all failed,
+  reads no older pages.
 - **Off:** remove that target, re-enable the stock entry
   (`Entry.update({ disabled: null })`), then remove this plugin's entries.
 

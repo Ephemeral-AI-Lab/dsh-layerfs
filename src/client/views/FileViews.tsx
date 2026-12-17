@@ -14,7 +14,8 @@ import { ProjectFiles } from '../files/ProjectFiles.tsx'
 import { ProjectHistory } from '../files/ProjectHistory.tsx'
 import { AuthorNames } from '../files/authors.tsx'
 import { openStorage } from '../projects/navigation.ts'
-import { parseFocus, useRootState, useSessionName, useSessionRoot, type SessionsSource, type SessionStateView, type ViewFocus } from './hooks.ts'
+import { FILES_ACCEPTS, fileFocus, HISTORY_ACCEPTS, placeOf, type ViewFocus, type ViewRequestFocus } from './focus.ts'
+import { useRootState, useSessionName, useSessionRoot, type SessionsSource, type SessionStateView } from './hooks.ts'
 import type { LiveStepsSource } from './live-step.ts'
 import type { Translate } from './locale.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
@@ -52,10 +53,15 @@ export function useNoComposer(hideComposer: () => () => void, hide = true): void
   useEffect(() => (hide ? hideComposer() : undefined), [hideComposer, hide])
 }
 
-/** DSH's owner share of a `conversation.view` entry. */
+/**
+ * DSH's owner share of a `conversation.view` entry. `openView` takes a
+ * kind-tagged focus (focus.ts) and is ignored unless the target view's
+ * Conversation target accepts that kind; `viewRequest.focus` is read
+ * defensively, since DSH restores it from storage unchecked.
+ */
 export interface ViewOwner {
-  viewRequest?: { view: string, focus: string } | null
-  openView?: (view: string, focus: string) => void
+  viewRequest?: { view: string, focus: unknown } | null
+  openView?: (view: string, focus: ViewRequestFocus) => void
   completeViewRequest?: () => void
 }
 
@@ -142,12 +148,15 @@ export function HeaderProjectPicker({ api, sessionId, sessions, t }: { api: Laye
   return <ProjectPicker list={ps.list} active={ps.active} onPick={ps.setActive} onOpenPage={(project) => openStorage(api, `project:${project}`)} t={t} />
 }
 
-/** Take this view's focus request once; a focus naming one of the session's projects makes it the active one. */
-export function useFocus(id: string, { viewRequest, completeViewRequest }: ViewOwner, ps?: ProjectSession): [ViewFocus | null, number] {
+/**
+ * Take this view's focus request once (one of `kinds`, its Conversation target's
+ * `accepts`); a focus naming one of the session's projects makes it the active one.
+ */
+export function useFocus(id: string, kinds: readonly string[], { viewRequest, completeViewRequest }: ViewOwner, ps?: ProjectSession): [ViewFocus | null, number] {
   const [focus, setFocus] = useState<[ViewFocus | null, number]>([null, 0])
   useEffect(() => {
     if (!viewRequest || viewRequest.view !== id) return
-    const next = parseFocus(viewRequest.focus)
+    const next = placeOf(viewRequest.focus, kinds)
     if (next?.project && ps?.list.some((p) => p.project === next.project)) ps.setActive(next.project)
     setFocus(([, n]) => [next, n + 1])
     completeViewRequest?.()
@@ -172,7 +181,7 @@ export function FilesView(props: ViewProps): ReactNode {
   // Hide the composer only once the session is confirmed to use a project:
   // a DSH pane in split view keeps it, as the audit Trajectory does.
   useNoComposer(props.hideComposer, ps.bound)
-  const [focus, n] = useFocus(FILES_VIEW, props, ps)
+  const [focus, n] = useFocus(FILES_VIEW, FILES_ACCEPTS, props, ps)
   const name = useSessionName(sessions)
   return (
     <AuthorNames name={name}>
@@ -201,8 +210,8 @@ export function HistoryView(props: ViewProps): ReactNode {
   const { api, t, sessionId, sessions, openView } = props
   const ps = useProjectSession(api, sessionId, sessions)
   useNoComposer(props.hideComposer, ps.bound)
-  // The Trajectory tab opens a version here: `{project, branch, commit}`.
-  const [focus, n] = useFocus(HISTORY_VIEW, props, ps)
+  // The Trajectory tab opens a version here: `{kind: 'layerfs-commit', project?, branch, commit}`.
+  const [focus, n] = useFocus(HISTORY_VIEW, HISTORY_ACCEPTS, props, ps)
   const name = useSessionName(sessions)
   return (
     <AuthorNames name={name}>
@@ -216,7 +225,7 @@ export function HistoryView(props: ViewProps): ReactNode {
               {/* keyed by the session's newest Branch too, like Files: a new task Branch (or a restore) opens there */}
               <ProjectHistory key={`${active.project}:${n}:${openingBranch(active)}`} api={api} project={active.project} t={t} tick={ps.contentTick}
                 initialBranch={pinned?.branch ?? active.branch ?? undefined} initialCommit={pinned?.commit}
-                onOpenFile={openView ? (branch, path, pin) => openView(FILES_VIEW, JSON.stringify({ project: active.project, branch, path, commit: pin })) : undefined} />
+                onOpenFile={openView ? (branch, path, pin) => openView(FILES_VIEW, fileFocus({ project: active.project, branch, path, commit: pin })) : undefined} />
             </div>
           </div>
         )

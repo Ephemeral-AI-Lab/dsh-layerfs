@@ -82,7 +82,7 @@ test('selecting the observation row keys on the row, not its made-up seq', () =>
   // The session moves on: a real record takes seq 2 and the observation moves to 3.
   const after = answerOf([user, { kind: 'assistant', seq: 2, turn: 1, at: 2000, text: 'ok', toolCalls: 0 }, observation(3)])
   assert.equal(M.inspectedOf(after, row.key, t)?.record.kind, 'observation', 'the selection stays on the observation row')
-  // A record key never lands on the observation, and a focus by seq never names it.
+  // A record key never lands on the observation, and a focus never names it.
   assert.equal(M.inspectedOf(after, M.recordKey(3), t), null)
-  assert.equal(M.focusTarget(after, JSON.stringify({ seq: 3 })), null)
+  assert.equal(M.focusTarget({ ...after, turns: [{ ...after.turns[0], records: [{ ...observation(3), step: 1 }] }] }, { turn: 1, step: 1 }), null)
 })

@@ -10,11 +10,13 @@
  * Nothing is persisted: the bundle row and the host half stay as they are, and
  * a reload starts in DSH mode.
  *
- * Chat's "Inspect" opens the view whose Conversation target has
- * `toolCallFocus`; while the stock target is gone this registers the same
- * target (no event definitions feed it: the LayerFS view reads
- * `session.trajectory`).
+ * Chat's Inspect, and every `openView('trajectory', focus)`, reach the view
+ * whose Conversation target lists the focus kind in `accepts` (DSH 0.3); while
+ * the stock target is gone (suspended here, or no stock entry at all) this
+ * registers the same target accepting `tool-call` and `request` (no event
+ * definitions feed it: the LayerFS view reads `session.trajectory`).
  */
+import { routingTarget, TRAJECTORY_ACCEPTS } from './focus.ts'
 import { TRAJECTORY_VIEW } from './TrajectoryView.tsx'
 
 const STOCK_PACKAGE = '@deepseek-ai/dsh-client-ui-trajectory'
@@ -51,14 +53,11 @@ export function stockTrajectory(ctx: any): StockTrajectory {
   }
 
   const seatTarget = () => {
+    if (target) return
     const views = ctx.get?.('uiConversation')?.views
     if (typeof views?.register !== 'function') return
     try {
-      target = views.register({
-        target: TRAJECTORY_VIEW,
-        toolCallFocus: (callId: string) => callId,
-        create: () => ({ empty: null, replace: () => null, apply: () => null }),
-      })
+      target = views.register(routingTarget(TRAJECTORY_VIEW, TRAJECTORY_ACCEPTS))
     } catch {
       // The stock target is still seated (its fiber did not stop): Inspect keeps using it.
       target = null
@@ -72,7 +71,8 @@ export function stockTrajectory(ctx: any): StockTrajectory {
       // Nothing to suspend (no stock entry, or the bundle/another plugin already
       // disabled it): the stock tab is not rendering either way. Its `update`
       // failure is not swallowed here; the caller has to keep one Trajectory tab.
-      if (!entry || entry.disabled) return true
+      // The stock target is gone too: seat ours, so Inspect and jumps still land.
+      if (!entry || entry.disabled) { seatTarget(); return true }
       await entry.update({ disabled: true })
       suspended = entry
       seatTarget()

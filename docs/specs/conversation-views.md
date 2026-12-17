@@ -44,9 +44,21 @@ show.
 | Stats | `layerfs-stats` | 60 |
 
 Each entry receives the owner props `openView(view, focus)`, `viewRequest` and
-`completeViewRequest`. A view opens another with a JSON focus string
-(`{"commit":…,"branch":…,"path":…}`); the target reads `viewRequest` once and
-acknowledges it.
+`completeViewRequest`. On DSH 0.3 a focus is a JSON value tagged by `kind`,
+and DSH drops `openView` unless the target's Conversation target
+(`uiConversation.views.register`) lists that kind in `accepts`
+(`src/client/views/focus.ts`):
+
+| Kind | Fields | Accepted by |
+| --- | --- | --- |
+| `layerfs-file` | `project?`, `branch?`, `path?`, `commit?` | Files |
+| `layerfs-commit` | `project?`, `branch`, `commit` | History |
+| `tool-call` (DSH) | `callId` | Trajectory |
+| `request` (DSH) | `turn`, `step` | Trajectory |
+
+Files and History register a Conversation target (no event definitions feed
+it) beside their tab, and remove it with the tab. The target reads
+`viewRequest` once, acknowledges it, and ignores a focus of another kind.
 
 A project session's LayerFS tabs have no chat composer. Once `session.state`
 confirms a project binding, a mounted tab registers a `conversation.composer`

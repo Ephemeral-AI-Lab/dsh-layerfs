@@ -234,7 +234,7 @@ test('a failed fresh read leaves a cached answer undecided; a retry decides', as
     assert.equal(calls.length, 1, 'the fresh read ran and failed')
     assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the cached 2-turn page did not decide the fold')
     // A view request makes the mounted view read again without a retry button.
-    view.render({ ...props, viewRequest: { view: 'trajectory', focus: 'retry' } })
+    view.render({ ...props, viewRequest: { view: 'trajectory', focus: { kind: 'tool-call', callId: 'retry' } } })
     tree = await settled(view)
     assert.equal(calls.length, 2, 'the retry read ran')
     assert.equal(toggleOf(tree).props['aria-expanded'], true, 'the successful read decided from its 3 turns')
@@ -265,7 +265,7 @@ test('a successful read decides from its own page, not the cached answer, and on
     release(answerOf(sessionId, [turn(1)]))
     tree = await settled(view)
     assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the fresh 1-turn page decides folded')
-    view.render({ ...props, viewRequest: { view: 'trajectory', focus: 'later' } })
+    view.render({ ...props, viewRequest: { view: 'trajectory', focus: { kind: 'tool-call', callId: 'later' } } })
     tree = await settled(view)
     assert.equal(calls.length, 2, 'a later read ran')
     assert.equal(toggleOf(tree).props['aria-expanded'], false, 'the fold was decided once; 3 later turns do not reopen it')

@@ -14,6 +14,7 @@ import type { MachinesShare } from '../machines/index.tsx'
 import { NS as STORAGE_NS, type StorageT } from '../storage/locale.ts'
 import { FILES_VIEW, FilesView, HeaderProjectPicker, HISTORY_VIEW, HistoryView, SANDBOX_VIEW, STATS_VIEW, type MachinesBase, type ViewInjected, type ViewProps } from './FileViews.tsx'
 import type { SessionsSource } from './hooks.ts'
+import { FILES_ACCEPTS, HISTORY_ACCEPTS, routingTarget } from './focus.ts'
 import { NS, locales, type Translate } from './locale.ts'
 import { rootOf } from './model.ts'
 import { hasBound, sessionProjectsStore } from './session-projects.ts'
@@ -103,12 +104,15 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
     liveStep: liveStepOf(String(sessionId)),
     hideComposer: hiderOf(String(sessionId)),
   })
-  const views: { id: string, order: number, priority?: number, label: string, component: ComponentType<ViewProps> }[] = [
+  // `accepts`: the focus kinds a view takes from `openView` (focus.ts). DSH 0.3 drops a jump unless
+  // the view's Conversation target lists its kind, so Files and History register one beside their tab;
+  // the Trajectory's is the stock one, or the one stock-trajectory.ts seats while the stock is suspended.
+  const views: { id: string, order: number, priority?: number, label: string, component: ComponentType<ViewProps>, accepts?: readonly string[] }[] = [
     // LayerFS mode: same id as DSH's stock Trajectory, one rank lower, so the
     // slot renders this view even before the stock entry is suspended.
     { id: TRAJECTORY_VIEW, order: 10, priority: -1, label: 'tabTrajectory', component: TrajectoryView },
-    { id: FILES_VIEW, order: 20, label: 'tabFiles', component: FilesView },
-    { id: HISTORY_VIEW, order: 30, label: 'tabHistory', component: HistoryView },
+    { id: FILES_VIEW, order: 20, label: 'tabFiles', component: FilesView, accepts: FILES_ACCEPTS },
+    { id: HISTORY_VIEW, order: 30, label: 'tabHistory', component: HistoryView, accepts: HISTORY_ACCEPTS },
     { id: SANDBOX_VIEW, order: 50, label: 'tabSandbox', component: SandboxView },
     // After Sandbox, clear of DSH's experimental Stats (id `stats`, order 40).
     { id: STATS_VIEW, order: 60, label: 'tabStats', component: StatsView },
@@ -125,6 +129,17 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
   // off, the stock resumes first, then ours goes. Transitions run one at a time
   // and settle on the latest wanted mode.
   const stock = stockTrajectory(ctx)
+  /** A view's Conversation target, so DSH routes `openView` to it; a refusal leaves the tab without jumps, said in the log. */
+  const route = (view: { id: string, accepts?: readonly string[] }): (() => void) => {
+    const registry = ctx.get?.('uiConversation')?.views
+    if (!view.accepts || typeof registry?.register !== 'function') return () => {}
+    try {
+      return registry.register(routingTarget(view.id, view.accepts))
+    } catch (error: unknown) {
+      ctx.logger?.warn?.('dsh-layerfs: no jumps into %s: %s', view.id, error)
+      return () => {}
+    }
+  }
   let registered: { id: string, dispose: () => void }[] | null = null
   let wanted = false
   let applied = false
@@ -134,13 +149,14 @@ export function registerViews(ctx: any, api: LayerfsApi, machinesShare: Machines
   let timer: ReturnType<typeof setTimeout> | undefined
   const transition = async (on: boolean) => {
     if (on) {
-      registered = views.map((view) => ({
-        id: view.id,
-        dispose: ctx.slots.inject('conversation.view', () => ctx.slots.register({
+      registered = views.map((view) => {
+        const tab = ctx.slots.inject('conversation.view', () => ctx.slots.register({
           name: 'conversation.view', id: view.id, order: view.order, locale: NS, label: () => t(view.label), inject,
           ...(view.priority === undefined ? {} : { priority: view.priority }),
-        }, view.component)),
-      }))
+        }, view.component))
+        const target = route(view)
+        return { id: view.id, dispose: () => { target(); tab() } }
+      })
       try {
         await stock.suspend()
       } catch (error: unknown) {
