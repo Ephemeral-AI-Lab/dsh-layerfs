@@ -217,7 +217,7 @@ async function buildServer({ tier, force }) {
     const project = made.projects[0]
     const placed = await page.evaluate(async (k) => window.__dshLayerfs.openProjectSession(k), project)
     await sleep(1500)
-    const projectCommand = (command) => `bash: "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" ${JSON.stringify(command)} --stream`
+    const projectCommand = (command) => `bash: "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" ${JSON.stringify(command)}`
     for (const [i, command] of ['echo one > perf-one.txt', 'echo two > perf-two.txt'].entries()) {
       const t = await runTurn(page, { message: projectCommand(command), newSession: false, timeoutMs: 120000 })
       if (!t.ok) throw new Error(`session turn ${i + 1}: ${t.error}`)

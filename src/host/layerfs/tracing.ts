@@ -175,17 +175,15 @@ function execFacts(operation: string, exit: unknown, execId?: unknown): Pick<Inv
  * The exec exit code from a stored output: the 2.0 result JSON's `exit_code`
  * when stdout ends with that one result line (`--json`, or an older runtime's
  * answer into a pipe). LayerFS exits with the command's own code in every
- * form, so the process exit is the answer when stdout holds no result line: a
- * `--stream` call (`streamed`) prints the command's raw output, and so does
- * the readable form LayerFS `main` prints into a pipe since layerfs#899 (an
- * agent's call without `--json`). Without a result line the process exit
- * counts only for a `--stream` call or a call its log line says LayerFS
- * answered (`answered`), and never for a 125 with a refusal (LayerFS itself
- * refused).
+ * form, so the process exit is the answer when stdout holds no result line:
+ * the readable form (an agent's call without `--json`, layerfs#899) prints
+ * the command's raw output. Without a result line the process exit counts
+ * only for a call its log line says LayerFS answered (`answered`), and never
+ * for a 125 with a refusal (LayerFS itself refused).
  */
-export function exitOfOutput(output: CallOutput | { missing: true } | undefined, streamed = false, answered = false): number | undefined {
+export function exitOfOutput(output: CallOutput | { missing: true } | undefined, answered = false): number | undefined {
   if (!output || 'missing' in output) return undefined
-  if (!streamed && typeof output.stdout === 'string') {
+  if (typeof output.stdout === 'string') {
     const last = output.stdout.trimEnd().split('\n').at(-1)
     let result: unknown
     try { result = JSON.parse(last ?? '') } catch { /* the readable form: no result line */ }
@@ -194,7 +192,7 @@ export function exitOfOutput(output: CallOutput | { missing: true } | undefined,
       return Number.isInteger(code) ? code as number : undefined
     }
   }
-  return (streamed || answered) && Number.isInteger(output.exit) && (output.exit !== 125 || !output.refusal) ? output.exit as number : undefined
+  return answered && Number.isInteger(output.exit) && (output.exit !== 125 || !output.refusal) ? output.exit as number : undefined
 }
 
 /**

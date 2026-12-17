@@ -307,20 +307,21 @@ test('mountedAt: a workspace shows from its mount until an unmount after it ends
 })
 
 test('innerCommand: a plain workspace exec shows the command it ran; anything else stays as typed', () => {
-  assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls' --stream`), 'ls')
-  assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'mkdir -p notes && echo "a b" > notes/x.md' --stream`), 'mkdir -p notes && echo "a b" > notes/x.md')
+  assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls'`), 'ls')
+  assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'mkdir -p notes && echo "a b" > notes/x.md'`), 'mkdir -p notes && echo "a b" > notes/x.md')
+  assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls' --stream`), `"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls' --stream`, 'an old --stream line stays as typed')
   assert.equal(innerCommand(`layerfs workspace exec sbx:main -- 'it'\\''s'`), "it's")
   assert.equal(innerCommand('npm test && npm run build'), 'npm test && npm run build')
   assert.equal(innerCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'a' && echo done`), `"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'a' && echo done`)
 })
 
 test('sanitizeCommand and execWords: terminal lines without the plugin plumbing', () => {
-  assert.equal(sanitizeCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'npm test' --stream`, 'main'), 'npm test')
-  assert.equal(sanitizeCommand(`cd x && "$DSH_LAYERFS_CLI" workspace commit "$DSH_LAYERFS_WS" --stream`, 'main'), 'cd x && layerfs workspace commit main')
+  assert.equal(sanitizeCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'npm test'`, 'main'), 'npm test')
+  assert.equal(sanitizeCommand(`cd x && "$DSH_LAYERFS_CLI" workspace commit "$DSH_LAYERFS_WS"`, 'main'), 'cd x && layerfs workspace commit main')
   assert.equal(sanitizeCommand(`"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls'\n"$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'pwd'`, 'w'), 'ls\npwd')
-  assert.equal(sanitizeCommand(`test -n "$DSH_LAYERFS_WS" && "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls' --stream`, 'main'), 'ls')
-  assert.equal(sanitizeCommand(`test -n "$DSH_LAYERFS_WS" && "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'mkdir -p a && echo "x && y" > a/b' --stream`, 'main'), 'mkdir -p a && echo "x && y" > a/b')
-  assert.equal(execWords(['workspace', 'exec', 'sbx:main', '<65 bytes>', '--stream']), null)
+  assert.equal(sanitizeCommand(`test -n "$DSH_LAYERFS_WS" && "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'ls'`, 'main'), 'ls')
+  assert.equal(sanitizeCommand(`test -n "$DSH_LAYERFS_WS" && "$DSH_LAYERFS_CLI" workspace exec "$DSH_LAYERFS_WS" 'mkdir -p a && echo "x && y" > a/b'`, 'main'), 'mkdir -p a && echo "x && y" > a/b')
+  assert.equal(execWords(['workspace', 'exec', 'sbx:main', '<65 bytes>']), null)
   assert.equal(execWords(['workspace', 'exec', 'sbx:main', '--', 'npm', 'test']), 'npm test')
 })
 

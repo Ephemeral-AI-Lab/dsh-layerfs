@@ -223,7 +223,7 @@ export function apply(ctx: Context): void {
         known.add(receiptId)
         // Older lines have no exit code; a `workspace exec` call's stored output holds it in its final
         // frame, or (the readable form, no frame) its process exit does when the line says LayerFS answered.
-        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.argv.includes('--stream'), line.outcome === 'ok') : undefined
+        const exit = line.argv[0] === 'workspace' && line.argv[1] === 'exec' && line.tag ? exitOfOutput(readOutput(ctx.layerfs.outputs, line.tag), line.outcome === 'ok') : undefined
         // Nor `fast_forward`: a merge's stored answer tells a new merge Commit from a moved pointer.
         const fastForward = line.argv[0] === 'branch' && line.argv[1] === 'merge' && normalizeKind(line.kind ?? '') === 'merged' && line.tag ? fastForwardOfOutput(readOutput(ctx.layerfs.outputs, line.tag)) : undefined
         const receipt = receiptFromLine(line, call.identity, receiptId, exit, fastForward)

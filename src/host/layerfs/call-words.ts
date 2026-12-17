@@ -19,7 +19,7 @@
  */
 export function renderCall(argv: readonly string[], inputBytes?: number | null, bools?: readonly string[]): string[] {
   const SWITCHES = ['--json', '--progress', '--events', '--text', '-h', '--help']
-  const BOOLS = ['allow-missing', 'discard', 'force', 'include-attribution', 'include-encoding', 'include-storage', 'paths-only', 'stream', 'quick', 'write-test', ...(bools ?? []).map((name) => name.replaceAll('_', '-'))]
+  const BOOLS = ['allow-missing', 'discard', 'force', 'include-attribution', 'include-encoding', 'include-storage', 'paths-only', 'quick', 'write-test', ...(bools ?? []).map((name) => name.replaceAll('_', '-'))]
   const SECRET = ['message', 'old', 'new', 'password', 'url', 'command', 'key']
   // With the call table's Bool names known, every other option takes the next word, even one
   // starting with `--` (an `--old` text); without it only the redacted names always do.
