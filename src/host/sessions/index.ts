@@ -410,6 +410,13 @@ export function apply(ctx: Context): void {
       kit: () => import('@deepseek-ai/dsh-llm') as Promise<MessageKit>,
     })
 
+    // `@` project references (§4): readable text plus one context message; binds nothing.
+    registerProjectReference(ctx, {
+      catalog: () => sessionRecords.catalogProjects(),
+      branches: async (key) => ((await ctx.layerfs.lfs.branch.list(key, { limit: 100 }))?.items ?? []).map((b: any) => String(b.branch ?? b.name)),
+      kit: () => import('@deepseek-ai/dsh-llm') as Promise<MessageKit>,
+    })
+
     /** Stored logs read for sessions DSH has not loaded, by id, kept while the file's size and mtime hold. */
     const storedLogs = new Map<string, { key: string, events: any[] }>()
     /** A loaded session's title, keyed by its log length: the scan is only redone when the log grows. */
