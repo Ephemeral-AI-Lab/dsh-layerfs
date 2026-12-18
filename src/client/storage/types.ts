@@ -365,7 +365,18 @@ export interface ProjectStorageView {
   error: { code: string, message: string, detail: unknown } | null
   /** `size`: the Store's size (its file with the write-ahead log; a PostgreSQL Store's schema), the Store's one Size everywhere. */
   store: { name: string, projects: number | null, historyLogical?: number | null, canonical?: number | null, stored?: number | null, metadata?: number | null, file?: number | null, size?: number | null, refusal?: unknown }
-  main: { logical: number | null, files: number | null, directories: number | null, complete: boolean } | null
-  /** The project's Size: the packed bytes it holds in its Store, `estimate` when its Store holds other projects too. */
-  size?: { bytes: number, estimate: boolean } | null
+}
+
+/**
+ * `GET /api/projects/<key>/stats?branch=B[&pin=C]`: a Branch's tree at its head
+ * (or a pin), counted once per Commit on the host. `complete` is false when
+ * LayerFS's count stopped at its work bound.
+ */
+export interface ProjectTreeStats {
+  files: number | null
+  directories: number | null
+  symlinks: number | null
+  logical: number | null
+  complete: boolean
+  projectKey: string
 }

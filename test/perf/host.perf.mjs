@@ -51,7 +51,8 @@ const enc = encodeURIComponent
  * Routes. `path(fx)` for one GET, or `run(get, fx)` for a client-shaped sequence.
  * `allow`: spawns each unit of growth may add — { stores, projects, branches }.
  * `known`: the review finding a growth is expected from (still a breach).
- * `coldStats`: a fresh storage ledger folder per repetition (the first Stats visit).
+ * `coldStats`: a fresh stat folder per repetition: no storage ledger (the first Stats visit) and
+ *   no kept `project.stats` answers (project-stats.ts keeps them there across restarts).
  */
 const ROUTES = [
   { id: 'projects', title: 'GET /api/projects', path: () => '/api/projects', allow: { stores: 1 } },
@@ -91,7 +92,10 @@ const ROUTES = [
   { id: 'fs.root', title: 'GET …/fs?branch=main&path=/', path: (fx) => `/api/projects/${enc(fx.project)}/fs?branch=main&path=%2F`, allow: {} },
   { id: 'file', title: 'GET …/file?path=/README.md', path: (fx) => `/api/projects/${enc(fx.project)}/file?branch=main&path=%2FREADME.md`, allow: {} },
   { id: 'sandboxes', title: 'GET …/sandboxes', path: (fx) => `/api/projects/${enc(fx.project)}/sandboxes`, allow: {} },
-  { id: 'stats', title: 'GET …/stats?branch=main', path: (fx) => `/api/projects/${enc(fx.project)}/stats?branch=main`, allow: {} },
+  // main's tree is walked once per Commit, then kept in the stat folder (project-stats.ts): cold, one walk;
+  // kept (another host process over the same folder), only main's head is read
+  { id: 'stats', title: 'GET …/stats?branch=main, first count', path: (fx) => `/api/projects/${enc(fx.project)}/stats?branch=main`, allow: {}, coldStats: true },
+  { id: 'stats.kept', title: 'GET …/stats?branch=main, counted before', allow: {}, prime: statsVisit, run: statsVisit },
   {
     // The first visit builds the project's storage ledger once, in the background: every saved
     // Commit's counters, at 25 per branch commits --include-storage page (2.0 sums them nowhere).
@@ -114,6 +118,11 @@ async function historyOpen(get, fx) {
     return get(`/api/projects/${enc(fx.project)}/history?${q}`)
   }
   for (let i = 0; i < names.length; i += 4) await Promise.all(names.slice(i, i + 4).map(read))
+}
+
+// main's counts as the Stats tab asks them.
+async function statsVisit(get, fx) {
+  await get(`/api/projects/${enc(fx.project)}/stats?branch=main`)
 }
 
 // One Stats visit, then wait for the ledger build it may have started (projects.close()

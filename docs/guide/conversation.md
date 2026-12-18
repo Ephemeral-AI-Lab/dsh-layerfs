@@ -228,7 +228,7 @@ It reads again when the session writes the project.
 
 | Component | What it shows | Interaction → result | LayerFS call | States |
 |---|---|---|---|---|
-| Storage panel | See [Project › Stats](project.md#stats) | **View Store usage** → the Store page | `GET /api/projects/:id/storage` (read: `project get`, `project stats`, `store get`) | |
+| Storage panel | See [Project › Stats](project.md#stats) | **View Store usage** → the Store page | `GET /api/projects/:id/storage` (read: `project get`, `store get`), `GET /api/projects/:id/stats?branch=main` (read: `branch get`, `project stats`, once per Commit) | |
 
 ## In DSH's session list
 

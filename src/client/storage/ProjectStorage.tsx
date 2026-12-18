@@ -2,8 +2,10 @@
  * A project's own storage (GET /api/projects/<key>/storage): its saves summed
  * from their Commit counters, drawn as the staged flow from saved snapshots
  * to packed bytes, its share of the Store, main's latest tree, the growth of
- * packed bytes and what each recent save added. The first read of a long
- * history runs on the host; the page shows its progress and polls, drawing
+ * packed bytes and what each recent save added. main's counts load on their
+ * own (GET …/stats?branch=main, after the first paint, in the background): the
+ * first count of a Commit walks its tree, and the view never waits for it.
+ * The first read of a long history runs on the host; the page shows its progress and polls, drawing
  * the totals counted so far (`partial`) as they grow. It reads again when
  * LayerFS's call log shows a write to the project (history-changes.ts).
  *
@@ -25,7 +27,7 @@ import { StatusDot } from '../ui/StatusDot.tsx'
 import { enc, type LayerfsApi } from '../api.ts'
 import { ago, when } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
-import { useQuery } from '../files/use-query.ts'
+import { useDeferredQuery, useQuery } from '../files/use-query.ts'
 import { LinkButton, LoadError, Loading, Refusal } from '../ui/index.tsx'
 import { exactBytes, exactCount } from './exact-count.ts'
 import { writeDetailTab } from './tabs.ts'
@@ -36,7 +38,7 @@ import { wroteHistory } from './history-changes.ts'
 import { useHostEvents } from './hooks.ts'
 import { refusalLabels } from './parts.tsx'
 import { StagedStorageFlow, ratioStep, type StorageStage } from './StorageVisuals.tsx'
-import type { ProjectStorageView } from './types.ts'
+import type { ProjectStorageView, ProjectTreeStats } from './types.ts'
 import css from './StorageVisuals.module.css'
 
 /** How often the page asks again while the host reads the history. */
@@ -64,6 +66,9 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore }: ProjectSt
     force.current = false
     return api.call<ProjectStorageView>('GET', `/api/projects/${enc(project)}/storage${refresh ? '?refresh=1' : ''}`)
   }, [api, project], { refresh: [tick, changes], cache: `project-storage:${project}` })
+  const mainQ = useDeferredQuery(() => api.call<ProjectTreeStats>('GET', `/api/projects/${enc(project)}/stats?branch=main`, undefined, { priority: 'background' }),
+    [api, project], { refresh: [tick, changes], cache: `project-main-stats:${project}` })
+  const main = mainQ.data?.projectKey === project ? mainQ.data : undefined
   const view = q.data?.project === project ? q.data : undefined
   const building = view?.building ?? null
   useEffect(() => {
@@ -77,9 +82,9 @@ export function ProjectStorage({ api, t, project, tick, onOpenStore }: ProjectSt
   // nothing until the first answer: no ghost figures, no half-drawn chart (design spec 5.5)
   if (!view) return <div className={css.dashboard} aria-busy="true"><span className={css.srOnly} role="status">{t('loading')}</span></div>
   const s = view.totals
-  // read at once, before any save is counted
-  const mainFact = <Fact label={t('psMainLatest')} value={view.main ? exactBytes(view.main.logical) : '—'}
-    note={view.main ? t('psMainCounts', { files: exactCount(view.main.files), dirs: exactCount(view.main.directories) }) : t('psMainUnavailable')} />
+  // its own read, shown before any save is counted: counting while it loads, unavailable only once it failed
+  const mainFact = <Fact label={t('psMainLatest')} value={main ? exactBytes(main.logical) : mainQ.error ? '—' : '…'}
+    note={main ? t('psMainCounts', { files: exactCount(main.files), dirs: exactCount(main.directories) }) : mainQ.error ? t('psMainUnavailable') : t('psMainCounting')} />
   const storeFact = <Fact label={t('psStore')} value={typeof view.store.size === 'number' ? exactBytes(view.store.size) : '—'} note={view.store.name} />
   const initFact = s ? <Fact label={t('psInit')} value={exactBytes(s.initLogical ?? 0)} note={t('psRaw')} /> : null
   const publicationsFact = s ? <Fact label={t('psPublications')} value={exactCount(s.publications)} note={t('psPublicationsNote', { bytes: exactBytes(s.publicationLogical) })} /> : null

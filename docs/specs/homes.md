@@ -46,6 +46,9 @@ LAYERFS_HOME  (default ~/.layerfs)       LayerFS's
   stat/                                  (0700) storage statistics about this home (§5)
     storage-observations/                Store statistics journals
     project-storage/                     per-project storage ledgers (Stats tab)
+    store-sizes.json                     the last size each Store was read at
+    project-stats.json                   project stats answers kept by Commit (and the
+                                         LayerFS build their partial answers belong to)
 
 <a build folder>/                        anywhere: a release, a build output, ~/layerfs-bundles/<commit>/
   bin/layerfs                            the CLI dsh's Settings -> Runtime names
@@ -183,7 +186,7 @@ switching homes never carries one home's state into another:
   folder tree still leave buckets out (they are checked on Home › Buckets).
 - **Jobs and statistics** are in client-neutral folders: `<home>/job/` (job
   tables, home check reports) and `<home>/stat/` (Store statistics, project
-  ledgers), 0700, created with the home owner-only if it does not exist yet.
+  ledgers, Store sizes, kept project stats), 0700, created with the home owner-only if it does not exist yet.
   They are named for what they hold, never for a client, so any service using
   the home reads and writes the same files.
 - Limit: the job tables are rewritten whole by the host that owns the job, so

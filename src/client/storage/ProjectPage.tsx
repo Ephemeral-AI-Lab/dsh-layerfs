@@ -16,7 +16,7 @@ import { ExportDialog } from '../exports/ExportDialog.tsx'
 import type { ExportTarget } from '../exports/model.ts'
 import { bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
-import { useQuery } from '../files/use-query.ts'
+import { useDeferredQuery, useQuery } from '../files/use-query.ts'
 import { MoreMenu } from '../ui/index.tsx'
 import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import type { StorageDialog } from './dialogs.tsx'
@@ -24,6 +24,7 @@ import type { StorageT } from './locale.ts'
 import type { ProjectStorageView, StoreRow } from './types.ts'
 import { brokenWords, storeTip } from './model.ts'
 import { sizeText } from './store-page.ts'
+import { sizeCacheKey, type ProjectSize } from './project-list.ts'
 import { StoreFixAction } from './StoreCard.tsx'
 import { StoreGlyph } from './parts.tsx'
 import css from './Storage.module.css'
@@ -129,7 +130,11 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     return () => clearTimeout(timer)
   }, [counting, storage.data, storage.reload])
   const totals = storage.data?.totals ?? null
-  const size = storage.data?.size ?? null
+  // the Size as Home's row reads it (the size route, after the first paint, in the background):
+  // its Store listing counts main's tree the first time a Commit is seen, which the storage read never waits for
+  const sized = useDeferredQuery(() => api.call<ProjectSize>('GET', `/api/projects/${enc(project)}/size`, undefined, { priority: 'background' }),
+    [api, project], { refresh: [tick, changes], cache: sizeCacheKey(project), persist: true })
+  const size = typeof sized.data?.bytes === 'number' ? { bytes: sized.data.bytes, estimate: sized.data.estimate === true } : null
   const commits = totals ? totals.commits ?? totals.saves : null
   const remove = () => onDialog({
     kind: 'confirm', title: t('removeProjectTitle', { name }), body: t('removeProjectBody'), action: t('deleteAction'), name,

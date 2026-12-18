@@ -1031,6 +1031,7 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
     },
     store: { ...base.store, get: async (name, o = {}) => ({ store: 's1', engine: 'sqlite', projects: ['p', 'q'], ...(o.with?.includes('stats') ? { stats: { size: 5120, logical_bytes: 1000, canonical_bytes: 400, stored_bytes: 100, metadata_bytes: 50, file_bytes: 4096 } } : {}) }) },
     branch: {
+      get: async () => ({ branch: 'main', commit: history.main[0].commit }),
       // a Branch with no Commit of its own answers the one it was forked at (`d`): nothing to walk
       list: async () => ({ items: [{ branch: 'main', commit: history.main[0].commit }, ...['a', 'b', 'c'].map((b) => ({ branch: b, commit: history[b][0].commit, forked_from: layer(1) })), { branch: 'd', commit: layer(1), forked_from: layer(1) }] }),
     },
@@ -1071,14 +1072,16 @@ test('project storage: a ledger of each save\'s counters from 2.0 commit list --
     assert.equal(done.body.recent.length, 30)
     assert.equal(done.body.growth.at(-1), 1250)
     assert.deepEqual({ name: done.body.store.name, projects: done.body.store.projects, stored: done.body.store.stored, file: done.body.store.file, size: done.body.store.size }, { name: 's1', projects: 2, stored: 100, file: 4096, size: 5120 })
-    assert.deepEqual(done.body.main, { logical: 100, files: 3, directories: 1, complete: true })
+    // main's counts are not the storage view's: the page reads them on their own, once per Commit
+    assert.equal('main' in done.body, false)
+    assert.deepEqual((await http('GET', `/api/projects/${encodeURIComponent('s1/p')}/stats?branch=main`)).body, { files: 3, directories: 1, symlinks: 0, logical: 100, complete: true, projectKey: 's1/p' })
     // the Store is opened once: one `store get --with stats` answers its counters and its projects
     calls.length = 0
     const counted = await http('GET', path)
     assert.equal(counted.status, 200, JSON.stringify(counted.body))
     assert.deepEqual(counted.body.store, done.body.store)
     assert.equal(calls.filter((c) => c === 'store.get').length, 1, 'one store get opens the Store once')
-    assert.equal(calls.filter((c) => c === 'project.stats').length, 1, 'the main tree is still one project.stats')
+    assert.equal(calls.filter((c) => c === 'project.stats').length, 0, 'the storage view walks no tree')
     assert.deepEqual(asked.filter(([b]) => b === 'c'), [['c', null], ['c', '100']], 'c\'s second page by the cursor its first answered')
     assert.ok(!asked.some(([b]) => b === 'd'))
     // a new save on b: a recount lists only b, and stops at the save it knows
@@ -1134,8 +1137,8 @@ test('project size: the packed bytes it holds in its Store, one figure for every
     groups.projects.historyWritten(['s1/q'])
     assert.deepEqual((await http('GET', path)).body, { project: 's1/p', bytes: 1_000, estimate: true }, 'beside another project: no saves counted, the bytes by main\'s size (10:30)')
     assert.equal(statsReads, 2)
-    // the project page's storage answer carries the same figure
-    assert.deepEqual((await http('GET', `/api/projects/${encodeURIComponent('s1/p')}/storage`)).body.size, { bytes: 1_000, estimate: true })
+    // the project page reads the same figure from this route: its storage answer carries none (it never waits on a Store listing)
+    assert.equal('size' in (await http('GET', `/api/projects/${encodeURIComponent('s1/p')}/storage`)).body, false)
   } finally {
     await groups.projects.close()
     rmSync(root, { recursive: true, force: true })

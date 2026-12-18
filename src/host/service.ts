@@ -258,7 +258,7 @@ export class LayerfsService extends Service {
   readonly secrets: string
   /** Storage job tables in the LayerFS home, named for no client: `<home>/job` (storage-jobs.json, doctor-jobs.json). */
   readonly jobDir: string
-  /** Storage statistics in the LayerFS home: `<home>/stat` (storage-observations/, project-storage/). */
+  /** Storage statistics in the LayerFS home: `<home>/stat` (storage-observations/, project-storage/, store-sizes.json, project-stats.json). */
   readonly statDir: string
   readonly checkpoints: 'turn' | 'off'
   readonly idleMinutes: number

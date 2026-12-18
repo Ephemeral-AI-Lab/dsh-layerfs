@@ -88,7 +88,8 @@ function projects(init) {
   const dir = join(out, `proj-${n++}`)
   const events = []
   const kills = []
-  const lfs = { project: { init, stats: async () => ({ size: 1294637384 }) } }
+  // the end words' size: main's head, then its count at that Commit (project-stats.ts)
+  const lfs = { project: { init, stats: async () => ({ size: 1294637384 }) }, branch: { get: async () => ({ commit: `12${'c'.repeat(64)}` }) } }
   const host = { root: join(dir, 'root'), home: join(dir, 'home'), stats: join(dir, 'stats'), lfs: () => lfs, emit: (type, data) => events.push([type, data]), log: () => {} }
   const svc = new H.Projects(host, (pid, signal) => kills.push([pid, signal]))
   return { svc, events, kills }

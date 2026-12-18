@@ -34,6 +34,12 @@ const OVERRIDES = {
   'machines.machineStats': ['none: the metrics sampler\'s last `machine stats` read'],
 }
 
+/**
+ * Calls made through a field that holds another file's class, which the search cannot
+ * follow: the kept `project.stats` answers (`this.treeStats.head(`, project-stats.ts), asked on a miss.
+ */
+const FIELD_CALLS = { 'treeStats.head': ['branch get', 'project stats'], 'treeStats.at': ['project stats'] }
+
 /** Routes answered by a plain function from its own file (`return workspaceChanges(…)`): name -> file, searched whole. */
 const FUNCTIONS = { workspaceChanges: 'workspace-changes.ts', workspaceFolder: 'workspace-files.ts' }
 
@@ -67,6 +73,7 @@ function callsIn(body) {
   const found = new Set()
   for (const m of body.matchAll(/\blfs(?:\(\))?\??\.([a-z_]+)\??\.([a-z_]+)\s*\(/g)) found.add(`${m[1]} ${m[2]}`)
   for (const m of body.matchAll(/noCall\('([a-z_]+)\.([a-z_]+)'/g)) found.add(`${m[1]} ${m[2]}`)
+  for (const m of body.matchAll(/\bthis\.(\w+)\.(\w+)\s*\(/g)) for (const c of FIELD_CALLS[`${m[1]}.${m[2]}`] ?? []) found.add(c)
   return found
 }
 

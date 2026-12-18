@@ -22,7 +22,7 @@ export interface RouteHost {
    * Storage state in the LayerFS home, in folders named for no client so any
    * client of the home can use them: `jobs` (`<home>/job`: storage-jobs.json,
    * doctor-jobs.json) and `stats` (`<home>/stat`: storage-observations/,
-   * project-storage/). Buckets are LayerFS's own records (`<home>/backup/`).
+   * project-storage/, store-sizes.json, project-stats.json). Buckets are LayerFS's own records (`<home>/backup/`).
    */
   readonly jobs: string
   readonly stats: string

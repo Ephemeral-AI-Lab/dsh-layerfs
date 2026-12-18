@@ -108,7 +108,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | 操作 | 位置 | 主机路由或 op | LayerFS 调用 |
 |---|---|---|---|
 | 打开项目页面（文件标签页） | `LayerFS › 主页 › Store › <store> › <project>` | `GET /api/projects/:id/branches` | `branch list`, `branch get main` (读取) |
-| 项目行（大小、提交数） | 项目标签栏 | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
+| 项目行（大小、提交数） | 项目标签栏 | `GET /api/projects/:id/storage`, `GET /api/projects/:id/size` | `project get`, `store get`；大小：`project list`, `branch get`, `project stats`（每个 Commit 一次）, `store get` (读取) |
 | 会话标签页的行 | `… › <project> › 会话` | op `sessions.list {project}` | — （绑定表） |
 | 会话标签页的一行 | `… › 会话` | op `sessions.open` | 在本地则没有；否则 `branch list`, `project export` |
 | **新建会话**（New session）（头部、会话标签页） | 项目页面 | DSH 的 `uiWorkspace.startSession`，带一份草稿（屏幕上没有工作区时用 op `sessions.prepareScratch`） | — （在智能体自己的调用用到项目之前，什么都不发送，也不绑定） |
@@ -132,7 +132,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **+** **挂载 Workspace**（Mount a Workspace）→ **挂载**（Mount）/ **分叉并挂载**（Fork and mount） | `… › 工作区` | (`POST /api/sandboxes`), `POST /api/sandboxes/:id/workspaces` | (`sandbox create`), `branch fork`, `workspace mount` |
 | 某个位置的 **删除 Sandbox…**（Delete Sandbox…）→ **删除**（Delete） | `… › 工作区`、Sandbox 的 ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` |
 | Workspace 窗格（终端、更改、文件、提交、卸载） | `… › 工作区` | 同机器的 **Workspace**（Workspaces）标签页（见下文） | 同那里 |
-| 统计标签页、**重新统计**（Recount） | `… › <project> › 统计` | `GET /api/projects/:id/storage[?refresh=1]` | `project get` (读取，缓存), `store get` ×2, `project stats`；账本：`branch list`, `commit list` (读取) |
+| 统计标签页、**重新统计**（Recount） | `… › <project> › 统计` | `GET /api/projects/:id/storage[?refresh=1]`, `GET /api/projects/:id/stats?branch=main` | `project get` (读取，缓存), `store get`；账本：`branch list`, `commit list`；main 的计数：`branch get`, `project stats`（每个 Commit 一次） (读取) |
 | **查看 Store 用量**（View Store usage） | `… › 统计` | — （打开 Store 页面的用量标签页） | — |
 | **刷新项目**（Refresh project） | 项目标签栏 | 再次调用当前标签页的路由 | 同该标签页 |
 | **⋯ › 删除项目**（⋯ › Delete project）→ **删除**（Delete） | 项目标签栏 | `DELETE /api/projects/:id` | `project delete` |
@@ -202,7 +202,7 @@ LayerFS CLI 调用。各页面指南的表格里也写着同样的调用；这�
 | **恢复到此处**（Restore to here）（每个条目）→ **恢复文件**（Restore files） | 轨迹 › 检查点的检查器 | op `checkpoints.restore` | `branch fork`（在该条目的头部建 `<branch>.r<n>`；原分支从不移动） |
 | 会话状态（检查点、Workspace） | 轨迹、工作区标签页 | op `session.state` | `workspace status --detail`, `project get`, `machine get`, `store get` (读取) |
 | 文件标签页 | 已绑定会话 › 文件（当前项目） | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (读取) |
-| 统计标签页 | 已绑定会话 › 统计（当前项目） | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (读取) |
+| 统计标签页 | 已绑定会话 › 统计（当前项目） | `GET /api/projects/:id/storage`, `GET /api/projects/:id/stats?branch=main` | `project get`, `store get`；main 的计数：`branch get`, `project stats`（每个 Commit 一次） (读取) |
 | 工作区标签页的命令 | 已绑定会话 › 工作区 | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (读取，每页 1000 条) |
 | 工作区标签页：这个会话挂载了什么 | 已绑定会话 › 工作区 | 每个已绑定项目各一次 `GET /api/projects/<key>/sandboxes`, `GET /api/sandboxes/<name>` | `sandbox list --project` (读取), `sandbox get`, `workspace list --detail` (读取) |
 | 工作区标签页的机器标记 | 已绑定会话 › 工作区 | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (读取) |

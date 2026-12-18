@@ -34,6 +34,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { isAbsolute, join, relative, sep } from 'node:path'
 import { StorageObservations } from './storage-observations.ts'
 import { ProjectStorageLedgers } from './project-storage.ts'
+import { ProjectStatsCache } from './project-stats.ts'
 import { attachedFrom, lastUsed, pgPlacement } from '../placement.ts'
 import { READ_TIMEOUT_MS } from '../layerfs/cli.ts'
 import { HOST_MACHINE, companionsOf, isHostName, machineRows, msAt, opOf } from '../layerfs/machine-records.ts'
@@ -533,7 +534,13 @@ export class Projects {
   /** Init job id -> its CLI's pid and whether its SIGTERM went. */
   private readonly initRuns = new Map<string, { pid: number | null, signalled: boolean, last: number, wait: AbortController }>()
 
-  constructor(private readonly host: RouteHost, private readonly kill: (pid: number, signal: NodeJS.Signals) => void = killGroup) {
+  /**
+   * @param host - what the routes need from `ctx.layerfs`.
+   * @param kill - signals a process group.
+   * @param treeStats - `project.stats` answers kept by Commit (project-stats.ts): the host passes the one
+   *   cache the exports share; the default keeps answers in memory only and writes no file.
+   */
+  constructor(private readonly host: RouteHost, private readonly kill: (pid: number, signal: NodeJS.Signals) => void = killGroup, readonly treeStats: ProjectStatsCache = new ProjectStatsCache(null, () => host.lfs())) {
     this.emptySources = join(host.root, 'tmp', 'sources')
     this.sandboxCreates = new SandboxCreates((type, data) => host.emit(type, data), () => {}, kill)
     this.sandboxRemoves = new SandboxRemoves((type, data) => host.emit(type, data), kill)
@@ -708,9 +715,9 @@ export class Projects {
       .then(() => this.lfs.project.init(key, source ?? emptySource, { on_progress, on_spawn, on_wait, wait_signal: run.wait.signal }))
       .then(
         async (made) => {
-          // the size the end words name; a Store that can't answer leaves it out
-          const stats: any = await Promise.resolve().then(() => this.lfs.project.stats(key)).catch(() => null)
-          const size = typeof stats?.size === 'number' ? stats.size : null
+          // the size the end words name (main's tree, kept by Commit); a Store that can't answer leaves it out
+          const stats = await this.treeStats.head(key, 'main').catch(() => null)
+          const size = stats?.logical ?? null
           Object.assign(job, { step: 'done', outcome: 'succeeded', size, project: this.summary({ ...made, project: made?.project ?? key }) })
           this.initEnded?.()
         },
@@ -1283,8 +1290,8 @@ export class Projects {
    * a Store with its ledger totals (project-storage.ts), its newest Commit, and
    * main's file count (project.stats). Ledgers refresh in the background as for
    * one project; reads go one project at a time, as the Store takes them. A
-   * project.stats answer is reused while main's head is unchanged, so a reread
-   * walks no tree again.
+   * project.stats answer is kept by Commit (project-stats.ts, across restarts),
+   * so a reread at an unchanged head walks no tree again.
    */
   async storeProjects(name: string) {
     // every project of the Store, page by page (`store get`'s `projects` is cut at 20)
@@ -1341,21 +1348,14 @@ export class Projects {
   }
 
   /**
-   * main's file count and the raw size of its files (`project.stats` `size`), by
-   * main's head (one project.stats walk per head). The size stands in for the
-   * row's Size while no side-Branch Commit counted packed bytes (a project that
-   * is only its Init: main's Layers carry no `new_stored_bytes`).
+   * main's file count and the raw size of its files (`project.stats` `size`) at
+   * main's head, walked once per Commit (project-stats.ts). The size stands in
+   * for the row's Size while no side-Branch Commit counted packed bytes (a
+   * project that is only its Init: main's Layers carry no `new_stored_bytes`).
    */
-  private readonly filesByHead = new Map<string, { head: string, files: number | null, bytes: number | null, complete: boolean }>()
   private async mainFiles(project: string): Promise<{ files: number | null, bytes: number | null, complete: boolean } | null> {
-    const head = await this.lfs.branch.get(project, 'main').then((b: any) => String(b?.commit ?? ''), () => '')
-    const known = this.filesByHead.get(project)
-    if (head && known?.head === head) return { files: known.files, bytes: known.bytes, complete: known.complete }
-    const stats = await this.lfs.project.stats(project, head ? { at: head } : {}).catch(() => null)
-    if (!stats) return null
-    const row = { head, files: typeof stats.file_count === 'number' ? stats.file_count : null, bytes: typeof stats.size === 'number' ? stats.size : null, complete: stats.partial !== true }
-    if (head) this.filesByHead.set(project, row)
-    return { files: row.files, bytes: row.bytes, complete: row.complete }
+    const stats = await this.treeStats.head(project, 'main').catch(() => null)
+    return stats ? { files: stats.files, bytes: stats.logical, complete: stats.complete } : null
   }
 
   /**
@@ -1373,18 +1373,18 @@ export class Projects {
 
   /**
    * ProjectStorage: this project's saves summed from their Commit counters
-   * (the ledger, refreshed in the background), its Store's totals for the
-   * share, and main's latest tree. `?refresh=1` starts a refresh now.
+   * (the ledger, refreshed in the background) and its Store's totals for the
+   * share. `?refresh=1` starts a refresh now. It waits on no tree walk: the
+   * page reads main's counts (`/stats?branch=main`) and the project's Size
+   * (`/size`, a Store listing that counts each project's main) on their own.
    */
   async projectStorage(key: string, q: URLSearchParams) {
     const record = await this.record(key)
     const project = keyOf(record), created = msAt(record.created_at)
     // One `store get --with stats` opens the Store once: it answers the counters and the projects.
-    const [view, storeRead, main, size] = await Promise.all([
+    const [view, storeRead] = await Promise.all([
       this.storageLedgers.view(project, created, { refresh: q.get('refresh') === '1' }),
       this.lfs.store.get(record.store, { with: ['stats'] }).then((r: any) => ({ record: r ?? null, refusal: null }), (error: any) => ({ record: null, refusal: refusalOf(error) })),
-      this.lfs.project.stats(project).catch(() => null),
-      this.storedSize(record.store, project).catch(() => null),
     ])
     const store: any = storeRead.record?.stats ?? {}
     // `projects_count` sits beside a list cut at 20
@@ -1392,8 +1392,6 @@ export class Projects {
     return {
       ...view,
       store: { name: record.store, projects, ...(storeRead.refusal ? { refusal: storeRead.refusal } : { historyLogical: store.logical_bytes ?? null, canonical: store.canonical_bytes ?? null, stored: store.stored_bytes ?? null, metadata: store.metadata_bytes ?? null, file: store.file_bytes ?? null, size: store.size ?? null }) },
-      main: main ? { logical: main.size ?? null, files: main.file_count ?? null, directories: main.dir_count ?? null, complete: main.partial !== true } : null,
-      size,
     }
   }
 
@@ -1708,12 +1706,12 @@ export class Projects {
     return { items: main ? [{ ...main, branch: 'main' }, ...items] : items, next: page?.next_cursor ?? null }
   }
 
-  /** `project stats --branch --at`: main's (or a Branch's) tree at a pin, in the view's words. */
+  /** `project stats --branch --at`: main's (or a Branch's) tree at a pin (its head by default), in the view's words; walked once per Commit (project-stats.ts). */
   async projectStats(key: string, q: URLSearchParams) {
     const project = projectRef(key).key, branch = q.get('branch') ?? 'main'
     const at = await this.saved(project, branch, q.get('pin'))
-    const s: any = await this.lfs.project.stats(project, { branch, at })
-    return { files: s?.file_count ?? null, directories: s?.dir_count ?? null, symlinks: s?.symlink_count ?? null, logical: s?.size ?? null, complete: s?.partial !== true, projectKey: project }
+    const s = at ? await this.treeStats.at(project, branch, at) : await this.treeStats.head(project, branch)
+    return { files: s.files, directories: s.directories, symlinks: s.symlinks, logical: s.logical, complete: s.complete, projectKey: project }
   }
 
   // ---------- Commits ----------
