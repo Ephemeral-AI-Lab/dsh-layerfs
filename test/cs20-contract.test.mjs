@@ -126,7 +126,7 @@ const SENT = {
   'project.init': { progress: true },
   'project.list': { options: ['store', 'limit', 'cursor'] },
   'project.get': {},
-  'project.stats': { options: ['branch', 'at'] },
+  'project.stats': { options: ['branch', 'at', 'path'] },
   'project.export': { options: ['branch'] },
   'project.delete': {},
   'branch.list': { options: ['prefix', 'limit', 'cursor'] },
@@ -259,7 +259,7 @@ test('the 2.0 answers the plugin reads: paging, the project/file forms and the r
   for (const f of ['text', 'next_line', 'line_truncated', 'binary']) assert.ok(longOf('file.read').has(f), `file.read --detail has ${f}`)
   for (const f of ['type', 'size', 'mode']) assert.ok(longOf('file.stat').has(f), `file.stat --detail has ${f}`)
   for (const f of ['ranges', 'commits']) assert.ok(longOf('file.blame').has(f), `file.blame --detail has ${f}`)
-  for (const f of ['file_count', 'dir_count', 'size']) assert.ok(longOf('project.stats').has(f), `project.stats --detail has ${f}`)
+  for (const f of ['file_count', 'dir_count', 'symlink_count', 'size', 'partial', 'commit']) assert.ok(longOf('project.stats').has(f), `project.stats --detail has ${f}`)
   for (const f of ['commit', 'unchanged']) assert.ok(longOf('workspace.commit').has(f), `workspace.commit --detail has ${f}`)
   assert.ok(longOf('home.init').has('outcome'), 'home.init --detail has outcome')
 })

@@ -10,7 +10,8 @@ import { SandboxCommands, sandboxOfWs } from './commands.ts'
 import { DoctorChecks } from './doctor.ts'
 import { Machines } from './machines.ts'
 import { Projects } from './projects.ts'
-import { ProjectExports } from './project-exports.ts'
+import { ProjectExports, killGroup } from './project-exports.ts'
+import { ProjectStatsCache, buildOf } from './project-stats.ts'
 import { Storage } from './storage.ts'
 import { Answer, fixOf, invalidateSandbox, wire, type RouteHost } from './util.ts'
 import type { SandboxCreates, SandboxRemoves } from './sandbox-creates.ts'
@@ -128,7 +129,10 @@ export interface Groups {
 
 /** Build the route groups over one host, wired as Connect's main.js wires them. */
 export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): Groups {
-  const projects = new Projects(host)
+  // project.stats answers kept by Commit and across restarts (project-stats.ts): one cache, and one writer of
+  // its file, for every page and export; partial answers are kept for the pinned CLI's build (its discovery, cached)
+  const treeStats = new ProjectStatsCache(host.stats, () => host.lfs(), () => host.discover().then(buildOf))
+  const projects = new Projects(host, killGroup, treeStats)
   const storage = new Storage(host)
   // the project list shows each project's Store state from the Storage view
   projects.storeJoin = () => storage.projectJoin()
@@ -161,7 +165,7 @@ export function createGroups(host: RouteHost, runtime: () => Promise<unknown>): 
   // a background create that ends changes the machines view: later GETs read anew
   projects.sandboxCreates.settled = () => machines.changed()
   projects.sandboxRemoves.settled = () => machines.changed()
-  const exports = new ProjectExports(host)
+  const exports = new ProjectExports(host, killGroup, treeStats)
   return { host, machines, storage, projects, checks, commands, sandboxCreates: projects.sandboxCreates, sandboxRemoves: projects.sandboxRemoves, exports, runtime }
 }
 

@@ -185,7 +185,8 @@ test('35: an export reading its version says so, never "Waiting for another expo
     const folder = mkdtempSync(join(tmpdir(), 'stores-export-'))
     const asked = []
     const pending = new Promise(() => {})
-    const host = { lfs: () => ({ project: { stats: async (p) => { asked.push(p); return pending } } }), emit: () => {}, log: () => {} }
+    // the Branch's head first (branch get), then its count at that Commit (project-stats.ts)
+    const host = { lfs: () => ({ branch: { get: async () => ({ commit: `12${'c'.repeat(64)}` }) }, project: { stats: async (p) => { asked.push(p); return pending } } }), emit: () => {}, log: () => {} }
     const exports = new X.ProjectExports(host)
     const job = exports.start({ project: 't4/todo', folder })
     await new Promise((r) => setTimeout(r, 0))

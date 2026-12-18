@@ -46,8 +46,11 @@ All send one fixed Commit and its Branch, and a path when one was chosen.
 Every change is a `project-export { export }` event; byte updates are coalesced
 to one per 500 ms per job.
 
-- **Version.** `project.stats --branch B [--at C] --detail` reads the Commit and
-  the tree's size first; the export then runs `--branch B --at <that Commit>`.
+- **Version.** The Branch's head is read first (`branch get`) unless a Commit
+  `C` is named, and `project.stats --branch B --at C --detail` counts that
+  Commit's tree (kept by Commit and across restarts, `routes/project-stats.ts`:
+  a version already counted walks nothing); the export then runs
+  `--branch B --at <that Commit>`.
   A Branch that moves meanwhile changes nothing, and the size is the progress
   total (the CLI's progress reports bytes done, never a total). LayerFS refuses
   an `--at` outside the Branch's history (`NotFound`), so the Branch is always

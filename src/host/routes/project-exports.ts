@@ -10,8 +10,10 @@
  *   The new folder or file is named after it, and its size comes from
  *   `project stats --path`, so the progress has a total either way.
  *
- * - The version is fixed before the copy starts: `project.stats` reads the
- *   Branch's head (or the named Commit) and its size, and the export runs
+ * - The version is fixed before the copy starts: the Branch's head is read
+ *   (`branch get`) unless a Commit is named, `project.stats --at` counts that
+ *   Commit's size (kept by Commit, project-stats.ts: an export of a version
+ *   already counted walks no tree), and the export runs
  *   `--branch B --at <that commit>`, so a Branch that moves meanwhile changes
  *   nothing and the size is the progress total (the CLI reports no total).
  *   LayerFS refuses an `--at` outside the Branch's history.
@@ -30,6 +32,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { fixOf, projectRef, refuse, type RouteHost } from './util.ts'
+import { ProjectStatsCache } from './project-stats.ts'
 
 /** `queued`: admitted, reading the version's size and Commit before the copy (no queue behind other exports). */
 export type ExportPhase = 'queued' | 'prepare' | 'export' | 'finalize' | 'stopping' | 'done' | 'stopped' | 'failed'
@@ -112,8 +115,13 @@ interface Running {
 export class ProjectExports {
   private readonly jobs = new Map<string, ProjectExport>()
   private readonly running = new Map<string, Running>()
-
-  constructor(private readonly host: RouteHost, private readonly kill: (pid: number, signal: NodeJS.Signals) => void = killGroup) {}
+  /**
+   * @param host - what the routes need from `ctx.layerfs`.
+   * @param kill - signals a process group.
+   * @param treeStats - `project.stats` answers kept by Commit (project-stats.ts): the host passes the one
+   *   cache the project pages share; the default keeps answers in memory only and writes no file.
+   */
+  constructor(private readonly host: RouteHost, private readonly kill: (pid: number, signal: NodeJS.Signals) => void = killGroup, private readonly treeStats: ProjectStatsCache = new ProjectStatsCache(null, () => host.lfs())) {}
 
   /** Admits an export and starts it in the background; answers the `queued` job. */
   start(input: any): ProjectExport {
@@ -141,15 +149,15 @@ export class ProjectExports {
     try {
       const lfs = this.host.lfs()
       const where = job.path ? { path: job.path } : {}
-      const stats: any = await lfs.project.stats(job.project, { branch: job.branch, ...(job.commit ? { at: job.commit } : {}), ...where, detail: true })
-      job.commit = typeof stats?.commit === 'string' ? stats.commit : job.commit
+      const stats = job.commit ? await this.treeStats.at(job.project, job.branch, job.commit, job.path) : await this.treeStats.head(job.project, job.branch, job.path)
+      job.commit = stats.commit
       // a named Commit is "latest" when it is the Branch's head now (Home sends main's head as it read it)
       if (!job.head && job.commit) {
         const head = await lfs.branch.get(job.project, job.branch).then((b: any) => (typeof b?.commit === 'string' ? b.commit : null), () => null)
         job.head = !!head && head === job.commit
       }
-      job.total = num(stats?.size)
-      job.files = num(stats?.file_count)
+      job.total = stats.logical
+      job.files = stats.files
       if (run.stop) throw Object.assign(new Error('stopped'), { code: 'Cancelled' })
       this.touch(job, true)
       const answer: any = await lfs.project.export(job.project, job.destination, {

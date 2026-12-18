@@ -110,7 +110,7 @@ Pages: [Project](project.md)
 | Interaction | Where | Host route or op | LayerFS call(s) |
 |---|---|---|---|
 | Open the project page (Files tab) | `LayerFS › Home › Stores › <store> › <project>` | `GET /api/projects/:id/branches` | `branch list`, `branch get main` (read) |
-| Project line (size, commits) | project tab bar | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
+| Project line (size, commits) | project tab bar | `GET /api/projects/:id/storage`, `GET /api/projects/:id/size` | `project get`, `store get`; the size: `project list`, `branch get`, `project stats` (once per Commit), `store get` (read) |
 | Sessions tab rows | `… › <project> › Sessions` | op `sessions.list {project}` | — (the bindings table) |
 | A Sessions row | `… › Sessions` | op `sessions.open` | none if local; else `branch list`, `project export` |
 | **New session** (header, Sessions tab) | project page | DSH's `uiWorkspace.startSession` with a draft (op `sessions.prepareScratch` when no workspace is on screen) | — (nothing is sent or bound until the agent's own call uses the project) |
@@ -134,7 +134,7 @@ Pages: [Project](project.md)
 | **+** **Mount a Workspace** → **Mount** / **Fork and mount** | `… › Workspaces` | (`POST /api/sandboxes`), `POST /api/sandboxes/:id/workspaces` | (`sandbox create`), `branch fork`, `workspace mount` |
 | A place's **Delete Sandbox…** → **Delete** | `… › Workspaces`, a Sandbox's ⋯ | `DELETE /api/sandboxes/:id[?force=1]` | `sandbox remove` |
 | The Workspace pane (terminal, Changes, Files, Commit, Unmount) | `… › Workspaces` | as on a machine's Workspaces tab (below) | as there |
-| Stats tab, **Recount** | `… › <project> › Stats` | `GET /api/projects/:id/storage[?refresh=1]` | `project get` (read, kept), `store get` ×2, `project stats`; ledger: `branch list`, `commit list` (read) |
+| Stats tab, **Recount** | `… › <project> › Stats` | `GET /api/projects/:id/storage[?refresh=1]`, `GET /api/projects/:id/stats?branch=main` | `project get` (read, kept), `store get`; ledger: `branch list`, `commit list`; main's counts: `branch get`, `project stats` (once per Commit) (read) |
 | **View Store usage** | `… › Stats` | — (opens the Store page's Usage tab) | — |
 | **Refresh project** | Project tab bar | the shown tab's routes again | as that tab |
 | **⋯ › Delete project** → **Delete** | Project tab bar | `DELETE /api/projects/:id` | `project delete` |
@@ -204,7 +204,7 @@ Pages: [Conversation](conversation.md) · [Doctor](health.md) · [Logs](logs.md)
 | **Restore to here** (per entry) → **Restore files** | Trajectory › a checkpoint's inspector | op `checkpoints.restore` | `branch fork` (`<branch>.r<n>` at the entry's head; the original Branch never moves) |
 | Session state (checkpoints, Workspaces) | Trajectory, Workspaces tabs | op `session.state` | `workspace status --detail`, `project get`, `machine get`, `store get` (read) |
 | Files tab | bound session › Files (active project) | `GET /api/projects/:id/fs`, `/file`, … | `file list`, `file read`, `file stat`, `branch get` (read) |
-| Stats tab | bound session › Stats (active project) | `GET /api/projects/:id/storage` | `project get`, `project stats`, `store get` (read) |
+| Stats tab | bound session › Stats (active project) | `GET /api/projects/:id/storage`, `GET /api/projects/:id/stats?branch=main` | `project get`, `store get`; main's counts: `branch get`, `project stats` (once per Commit) (read) |
 | Workspaces tab commands | bound session › Workspaces | op `logs.list` `{by: dsh_<session>_}` | `home log --by` (read, 1000 per page) |
 | Workspaces tab: what the session mounted | bound session › Workspaces | `GET /api/projects/<key>/sandboxes` per bound project, `GET /api/sandboxes/<name>` | `sandbox list --project` (read), `sandbox get`, `workspace list --detail` (read) |
 | Workspaces tab machine marks | bound session › Workspaces | `GET /api/machines` | `home get`, `machine list`, `machine get`, `sandbox list`, `store list` (read) |

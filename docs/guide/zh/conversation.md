@@ -206,7 +206,7 @@ Store 页）、**main 最新**（main, latest）、**保存**（Saves）、**Ini
 
 | 组件 | 显示内容 | 操作 → 结果 | LayerFS 调用 | 状态 |
 |---|---|---|---|---|
-| 存储面板 | 见[项目 › 统计](project.md#stats) | **查看 Store 用量**（View Store usage）→ Store 页 | `GET /api/projects/:id/storage` (读取：`project get`、`project stats`、`store get`) | |
+| 存储面板 | 见[项目 › 统计](project.md#stats) | **查看 Store 用量**（View Store usage）→ Store 页 | `GET /api/projects/:id/storage` (读取：`project get`、`store get`)、`GET /api/projects/:id/stats?branch=main` (读取：`branch get`、`project stats`，每个 Commit 一次) | |
 
 ## 在 DSH 的会话列表中
 

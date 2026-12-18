@@ -58,13 +58,13 @@ Storage writes marked ↻ then read the Storage view again (`project list`, `sto
 | `POST /api/machines/:id/stores` | `machines.moveStore` | store move (as a Storage job: push, pull, or pull then push) | puts a sqlite Store here (push, pull, or pull then push): { store } |
 | `GET /api/status` | `projects.status` | `machine get`, `store list` |  |
 | `GET /api/projects` | `projects.list` | `project list` |  |
-| `POST /api/projects` | `projects.create` | `project init` |  |
+| `POST /api/projects` | `projects.create` | `branch get`, `project init`, `project stats` |  |
 | `GET /api/projects/:id` | `projects.state` | `branch list`, `project get`, `sandbox list`, `store get` |  |
 | `DELETE /api/projects/:id` | `projects.remove` | `project delete` |  |
 | `POST /api/projects/:id/sandboxes` | `projects.createSandbox` | `project get`, `sandbox create`, `sandbox list`, `store get`, `workspace mount` | a new Sandbox on the machine the project's Sandboxes run on, its Branch `mount` mounted: { name, image? (a sha256 digest until Stage 1), machine? (PostgreSQL projects only), workspaces?, mount?, start?, background? } |
 | `POST /api/projects/:id/close-sandboxes` | `projects.closeSandboxes` | `sandbox list`, `sandbox remove` | closes every Sandbox of the project: { force? } |
 | `GET /api/projects/:id/history` | `projects.history` | `branch get`, `branch list`, `commit diff`, `commit get`, `commit list` |  |
-| `GET /api/projects/:id/storage` | `projects.projectStorage` | `project get`, `project stats`, `store get` | this project's own storage from its saves' counters (see project-storage.ts): ?refresh=1 |
+| `GET /api/projects/:id/storage` | `projects.projectStorage` | `project get`, `store get` | this project's own storage from its saves' counters (see project-storage.ts): ?refresh=1 |
 | `GET /api/projects/:id/size` | `projects.projectSize` | `branch get`, `project stats` | the Overview card's size: packed bytes (the Store's when alone in it: ?alone=1) and main's raw bytes |
 | `GET /api/projects/:id/branches` | `projects.branches` | `branch get`, `branch list`, `commit get` |  |
 | `GET /api/projects/:id/file-query` | `projects.fileQuery` | `branch get`, `commit diff`, `commit get`, `commit list`, `file blame`, `file history`, `file read`, `file stat` |  |
