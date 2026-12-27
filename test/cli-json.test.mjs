@@ -12,6 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { cliRefusal } from '../tools/cli-refusal.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'dsh-cli-json-'))
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))
@@ -92,6 +93,22 @@ test('every call is spawned with --json after its family and call: answers, refu
   // discovery already names --json and is spawned as it is (the fake refuses a second one)
   assert.deepEqual(f.log().filter((argv) => argv[0] === '--version' || argv[0] === 'help'), [['--version', '--json'], ['help', '--json']])
   assert.ok(f.log().every((argv) => argv.filter((word) => word === '--json').length === 1), 'one --json per call')
+})
+
+test('inspection requests JSON even when a positional looks like the switch', async () => {
+  const f = textByDefault()
+  const result = await C.inspectRead(f, ['machine', 'files', '--', 'box', '--json'])
+  assert.deepEqual(result, { ok: true })
+  assert.deepEqual(f.log(), [['machine', 'files', '--json', '--', 'box', '--json']])
+})
+
+test('fixture readers take the final JSON refusal after progress and accept older codes', () => {
+  const frame = { error: 'Busy', message: 'in use', detail: { path: 'x'.repeat(500) } }
+  const stderr = '{"phase":"start"}\n' + JSON.stringify(frame) + '\n'
+  assert.deepEqual(cliRefusal(stderr), { ...frame, code: 'Busy' })
+  assert.deepEqual(cliRefusal('{"code":"Unavailable","message":"down"}'), { code: 'Unavailable', message: 'down' })
+  assert.equal(cliRefusal('{"phase":"start"}\n'), null)
+  assert.equal(cliRefusal('ordinary stderr'), null)
 })
 
 test('jsonWords puts --json in front of options and positionals, leaves discovery alone, and the Logs words hide it', () => {

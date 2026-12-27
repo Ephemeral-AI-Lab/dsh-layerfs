@@ -100,11 +100,9 @@ export function savedVersions(operation: string, result: any): VersionLink[] {
 }
 
 /**
- * Versions a call log line names, in whichever vocabulary wrote its `kind`
- * (`committed`/`Committed` …; see {@link versionEffect}). A line has no
- * `fast_forward`, so a merge (`merged`/`Merged`) is created only when the
- * caller read `fastForward: false` from the call's stored answer
- * ({@link fastForwardOfOutput}), else referenced.
+ * Versions a call log line names, in either vocabulary
+ * (`committed` or `Committed`, see {@link versionEffect}). A merge references
+ * a Commit unless we know it was a non-fast-forward merge.
  */
 export function lineVersions(line: Pick<CallLine, 'argv' | 'kind' | 'commit' | 'layer'>, fastForward?: boolean): VersionLink[] {
   const allowed: readonly string[] = CHECKPOINT_OPERATIONS
@@ -215,9 +213,9 @@ export function fastForwardOfOutput(output: CallOutput | { missing: true } | und
  * project is the one LayerFS logged the call on (`line.project`), else the one
  * a `file`/`branch` call names, else the identity's. `workspace commit` links
  * versions only when its project is known: LayerFS resolved it, or the
- * Workspace is the identity's own. `exit` is the exec exit code and
- * `fastForward` a merge's `fast_forward`, both from the call's stored output,
- * when the caller has it.
+ * Workspace is the identity's own. The stored output supplies `exit` and
+ * `fastForward` only when the log lacks them. A text-mode command can print
+ * its own JSON object with an `exit_code`.
  */
 export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: string, exit?: number, fastForward?: boolean): Invocation {
   const operation = operationOf(line.argv)
@@ -232,12 +230,12 @@ export function receiptFromLine(line: CallLine, identity: TraceIdentity, id: str
   return {
     ...portable(identity, id, project), operation, outcome,
     ...(line.caller ? { caller: line.caller } : {}),
-    versions: outcome === 'success' && targetKnown && !identity.internal ? lineVersions(line, fastForward ?? line.fast_forward) : [],
+    versions: outcome === 'success' && targetKnown && !identity.internal ? lineVersions(line, line.fast_forward ?? fastForward) : [],
     ...(captureGap ? { captureGap } : {}),
     at: line.at, ms: line.ms, argv: portableArgv(line.argv),
     ...(line.tag ? { tag: line.tag } : {}), ...(code ? { code } : {}), ...(kind ? { kind } : {}),
     ...(shortText(line.workspace) ? { workspace: line.workspace } : {}),
-    ...execFacts(operation, exit ?? line.exit_code),
+    ...execFacts(operation, line.exit_code ?? exit),
   }
 }
 

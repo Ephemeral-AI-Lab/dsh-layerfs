@@ -13,6 +13,7 @@
 // Sandboxes"); the row checks that this refusal names the Sandbox and no lease.
 // Environment and what every row also checks: test/e2e-inspect-logs-lib.mjs.
 import { spawnSync } from 'node:child_process'
+import { cliRefusal } from '../tools/cli-refusal.mjs'
 import { NotRun, cfg, editor, jump, lfs, main, probe, shot, sleep, spawnMark, spawns, spawnsSince, isInspect } from './e2e-inspect-files-lib.mjs'
 
 const WINDOW_MS = Number(process.env.INSPECT_LEASE_WINDOW_MS || 75000)
@@ -67,7 +68,12 @@ await main('e2e-inspect-leases', async ({ run, page }) => {
     }
     // the Sandbox's own Store: refused because of the Sandbox, not because of a lease
     let own = null
-    try { lfs('store', ...(machine === 'macos-host' ? ['push', store, process.env.INSPECT_PUSH_MACHINE || 'docker'] : ['pull', store])); own = { code: 'ok' } } catch (error) { try { own = JSON.parse(String(error.stderr ?? '').trim().split('\n').pop()) } catch { own = { code: '?', message: String(error.stderr ?? error.message).slice(0, 200) } } }
+    try {
+      lfs('store', ...(machine === 'macos-host' ? ['push', store, process.env.INSPECT_PUSH_MACHINE || 'docker'] : ['pull', store]), '--detail')
+      own = { code: 'ok' }
+    } catch (error) {
+      own = cliRefusal(error.stderr) ?? { code: '?', message: String(error.stderr ?? error.message).slice(0, 200) }
+    }
     const related = own.detail?.related ?? []
     t.check(own.code === 'InUse' && related.length > 0 && related.every((r) => r.kind === 'sandbox'), `moving the Sandbox's own Store (the CLI, with the page open) is refused \`InUse\` for its Sandbox, by design, and names no lease (${own.code}: ${String(own.message).slice(0, 140)}; related ${JSON.stringify(related)})`)
     // another Store, pushed as the Stores page pushes it
