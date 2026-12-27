@@ -165,7 +165,7 @@ the same commit-consistency rules as §3.
 3. **Side server:** `DSH_LAYERFS_DEV_DIR=<abs .dev-fx> node scripts/dev.mjs --port 309x`
    (private DSH_HOME and LayerFS home, never 3080's or `~/.layerfs`). For host or
    session changes, also run fake-llm e2e:
-   `DSH_LAYERFS_DEV_OVERLAY=<worktree copy of dev/fake-llm.overlay.yml> ...` then
+   `DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml ...` then
    `node test/e2e-sessions.mjs`. For a UI fix, take a screenshot with `tools/shot.mjs`.
    For a bug fix, show the repro failing before and passing after.
 4. **Merge into the 3080 checkout** (`grep dsh-layerfs ../deepseek-harness/state/profiles/web/package.json`):

@@ -216,8 +216,8 @@ into the one 3080 server. That is expected; coordinate instead of competing for 
 - A git worktree of this repo needs its own `node_modules` (`cp -cR ../dsh-layerfs/node_modules .`
   clones it on APFS). A symlink makes DSH resolve `dsh-layerfs/client` by package
   self-reference from the main checkout, so the browser runs the other checkout's client.
-  `dev/fake-llm.overlay.yml` names the main checkout's `dev/fake-llm/index.js`; in a
-  worktree pass a copy naming the worktree's.
+  Use `dev/fake-llm.overlay.yml` directly in each worktree. `scripts/dev.mjs` resolves
+  the fake model to that worktree's `dev/fake-llm/index.js` when it writes the patch.
 - Browser: `node tools/shot.mjs dev /tmp/x.png [--size 1280x820] [--steps steps.mjs]`
   (system Chrome via playwright-core; step modules `export default async (page) => {}`;
   `tools/ui.mjs` has `dismiss`/`openPanel`). `node tools/op.mjs <op> '<json>'` calls a

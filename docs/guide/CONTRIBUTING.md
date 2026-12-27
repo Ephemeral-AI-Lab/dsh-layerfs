@@ -119,7 +119,7 @@ scripted model. To build it from nothing:
 
 1. Start a side server with its own home (port 3097 here; never 3080):
    ```bash
-   DSH_LAYERFS_DEV_DIR=$PWD/.dev-guide DSH_LAYERFS_DEV_OVERLAY=<a copy of dev/fake-llm.overlay.yml naming this checkout's dev/fake-llm/index.js> node scripts/dev.mjs --port 3097
+   DSH_LAYERFS_DEV_DIR=$PWD/.dev-guide DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs --port 3097
    ```
 2. Through `tools/guide/calls.mjs`, make the Store `demo-starter` on the Docker machine
    (`POST /api/stores`) and import a folder of sample files as its project `bookshelf`
