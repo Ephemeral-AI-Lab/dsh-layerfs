@@ -18,6 +18,7 @@
 //                             0.1 s): F5r reads it from six loops of the real CLI ($LFS_REAL_CLI, else the pinned CLI)
 // Environment and what every row also checks: test/e2e-inspect-logs-lib.mjs.
 import { execFile, spawn, spawnSync } from 'node:child_process'
+import { cliRefusal } from '../tools/cli-refusal.mjs'
 import {
   NotRun, cfg, driver, editor, files, filesSpawns, filesState, forgetPlace, goPath, jump, lfs, lfsRoot, main, newTag, offered, openLog, pane, rowOf, seqsOf, shot, showFiles,
   sleep, spawnMark, spawns, spawnsSince, switchView, tabs, targets, toggle, under, waitFiles, waitPane,
@@ -32,7 +33,11 @@ function act(action, name) {
   if (r.status === 3) throw new NotRun(`INSPECT_HOOK cannot \`${action}\` here: ${(r.stdout || r.stderr || '').trim() || 'no reason given'}`)
   if (r.status !== 0) throw new Error(`INSPECT_HOOK ${action} machine ${name} failed (exit ${r.status}): ${(r.stderr || r.stdout || '').trim().slice(0, 300)}`)
 }
-const refusalOf = (...args) => { try { lfs(...args); return null } catch (error) { try { return JSON.parse(String(error.stderr ?? '').trim().split('\n').pop()) } catch { return { code: '?', message: String(error.stderr ?? error.message).slice(0, 200) } } } }
+function refusalOf(...args) {
+  try { lfs(...args); return null } catch (error) {
+    return cliRefusal(error.stderr) ?? { code: '?', message: String(error.stderr ?? error.message).slice(0, 200) }
+  }
+}
 // a machine's power button: "Start", on the built-in docker machine "Start worker" ("Restart worker" while its worker does not answer)
 const start = (page, within) => within(page).getByRole('button', { name: /^(Start|Start worker|Restart worker)$/ })
 const logUnavailable = (page) => pane(page).locator('[data-log-unavailable]')
@@ -176,7 +181,11 @@ await main('e2e-inspect-real', async ({ run, page }) => {
     let words = null
     const one = () => new Promise((resolve) => execFile(real, ['machine', 'files', '--json', m.name, huge, '--limit', '1000'], { env, maxBuffer: 1 << 26, timeout: 20000 }, (error, _out, err) => {
       if (!error) tally.ok++
-      else { let code = null; try { const j = JSON.parse(String(err).trim().split('\n').pop()); code = j.code; if (code === 'Busy') words = j.message } catch { /* not a refusal */ } if (code === 'Busy') tally.Busy++; else tally.other++ }
+      else {
+        const refusal = cliRefusal(err)
+        if (refusal?.code === 'Busy') { words = refusal.message; tally.Busy++ }
+        else tally.other++
+      }
       resolve()
     }))
     await jump(page, m.title)

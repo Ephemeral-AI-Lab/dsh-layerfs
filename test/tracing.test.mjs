@@ -107,6 +107,17 @@ test('receiptFromLine carries caller, exit_code and fast_forward from new log li
   assert.equal(receipt.exit, 3)
 })
 
+test('logged exec and merge facts take precedence over guesses from the command output', () => {
+  const identity = { origin: 'tool', sessionId: 's', project: 'p' }
+  const line = { v: 1, at: 1, ms: 2, client: 'cli', outcome: 'ok' }
+  // A text-mode command can itself print a JSON object with an exit_code.
+  const guess = exitOfOutput({ stdout: '{"exit_code":7}\n', exit: 0 }, true)
+  const exec = { ...line, argv: ['workspace', 'exec', 'sb:w'], exit_code: 0 }
+  assert.equal(receiptFromLine(exec, identity, 'abc', guess).exit, 0)
+  const merge = { ...line, argv: ['branch', 'merge', 'p', 'a', 'b'], kind: 'Merged', commit: id, fast_forward: false }
+  assert.deepEqual(receiptFromLine(merge, identity, 'def', undefined, true).versions, [{ kind: 'Commit', id, effect: 'created' }])
+})
+
 test('2.0 publication and merge answers link their saved Commit: commit, unchanged, fast_forward', () => {
   // `branch publish` answers main's new Commit (kept as a Layer link); `unchanged` when main already had it
   assert.deepEqual(savedVersions('branch.publish', { commit: base }), [{ kind: 'Layer', id: base, effect: 'created' }])

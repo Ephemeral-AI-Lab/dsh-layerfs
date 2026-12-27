@@ -7,7 +7,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { build } from 'esbuild'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -116,6 +116,27 @@ function run(command, argv, env, input = '') {
     child.on('error', reject); child.on('close', (code, signal) => resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString(), code, signal })); child.stdin.end(input)
   })
 }
+
+test('wrapper: read a text refusal without changing stderr or mistaking ordinary command output for one', () => {
+  const { outputs } = place(), tag = 'call:abcd1234'
+  mkdirSync(join(outputs, L.RAW_DIR), { recursive: true })
+  const base = L.rawBase(outputs, tag)
+  const read = (stderr, exit = 125, stdout = '') => {
+    writeFileSync(base + '.out', stdout)
+    writeFileSync(base + '.err', stderr)
+    writeFileSync(base + '.exit', String(exit))
+    return L.readOutput(outputs, tag)
+  }
+  const text = 'error: no Store named missing  (NotFound)\n  fix: layerfs store list\n'
+  const result = read('{"phase":"start"}\n' + text)
+  assert.deepEqual(result.refusal, { code: 'NotFound', message: 'no Store named missing', fix: 'layerfs store list' })
+  assert.equal(result.stderr, '{"phase":"start"}\n' + text)
+  assert.deepEqual(read('error: running  (Busy)\n  running: a job\n').refusal, { code: 'Busy', message: 'running' })
+  assert.deepEqual(read('  {"error":"Busy","message":"running"}\n').refusal, { code: 'Busy', message: 'running' })
+  assert.equal(read('error: ordinary stderr\n').refusal, undefined)
+  assert.equal(read(text, 0).refusal, undefined)
+  assert.equal(read(text, 125, 'command output\n').refusal, undefined)
+})
 
 test('wrapper: tees stdout byte-identical and keeps the bounded output for its tag', async () => {
   const { dir, outputs } = place(), cli = fakeCli(dir)

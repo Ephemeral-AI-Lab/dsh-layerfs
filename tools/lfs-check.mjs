@@ -21,6 +21,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync } fr
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { cliRefusal } from './cli-refusal.mjs'
 import { runtimePin } from '../scripts/runtime-pin.mjs'
 import { setWriteClass, writesCall } from '../src/shared/logs.ts'
 import { lineOfItem } from '../src/host/logs/source.ts'
@@ -142,9 +143,7 @@ export async function snapshot(devDir, { cli = pinnedCli(), sandboxDetail = true
       return JSON.parse(out)
     } catch (e) {
       const stderr = String(e.stderr ?? '').trim().slice(0, 400)
-      const stdout = String(e.stdout ?? '').trim()
-      let refusal = null
-      try { refusal = JSON.parse(stdout || stderr) } catch {}
+      const refusal = cliRefusal(e.stderr) ?? cliRefusal(e.stdout)
       errors.push({ argv: args.join(' '), status: e.status ?? null, code: refusal?.code ?? null, message: refusal?.message ?? (stderr || e.message) })
       return null
     }

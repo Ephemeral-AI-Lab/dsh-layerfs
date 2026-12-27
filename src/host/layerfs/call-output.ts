@@ -189,6 +189,23 @@ function readPart(path: string, max: number, keep: 'head' | 'tail'): { bytes: Bu
   } catch { return undefined } finally { if (fd !== undefined) try { fs.closeSync(fd) } catch { /* closed */ } }
 }
 
+// The wrapper preserves the agent's choice of output. A default-text refusal
+// has a code in parentheses and may have an indented fix. The other fields
+// stay in stderr because their readable form does not carry their types.
+function rawRefusal(stderr: string, hasStdout: boolean) {
+  const lines = stderr.trimEnd().split(/\r?\n/)
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i]!
+    if (line.trimStart().startsWith('{')) {
+      try { const frame = JSON.parse(line); if (typeof frame?.error === 'string') return frame } catch { /* not a frame */ }
+    }
+    if (!hasStdout) {
+      const match = /^error: (.+)  \(([A-Z][A-Za-z]+)\)$/.exec(line)
+      if (match) return { error: match[2], message: match[1], fix: /^  fix: (.+)$/.exec(lines[i + 1] ?? '')?.[1] }
+    }
+  }
+}
+
 /** The record of a raw call: running (no `exit`) until its `.exit` file exists. `undefined` when there are no raw files. */
 export function readRaw(dir: string, tag: string, max = OUTPUT_MAX): CallOutput | undefined {
   if (!validOutputTag(tag)) return undefined
@@ -198,10 +215,7 @@ export function readRaw(dir: string, tag: string, max = OUTPUT_MAX): CallOutput 
   let exit: number | undefined
   try { const text = fs.readFileSync(`${base}.exit`, 'utf8').trim(); if (/^\d{1,3}$/.test(text)) exit = Number(text) } catch { /* still running */ }
   const sink = (part: { bytes: Buffer, total: number } | undefined) => ({ push() {}, total: () => part?.total ?? 0, bytes: () => part?.bytes ?? Buffer.alloc(0) })
-  let refusal: any
-  if (exit === 125 && err) for (const line of err.bytes.toString('utf8').trim().split('\n').reverse()) {
-    try { const frame = JSON.parse(line); if (frame && typeof frame.error === 'string') { refusal = frame; break } } catch { /* not a frame */ }
-  }
+  const refusal = exit === 125 && err ? rawRefusal(err.bytes.toString('utf8'), !!out?.total) : undefined
   return outputRecord({ tag, exit, stdout: sink(out), stderr: sink(err), refusal, max })
 }
 
