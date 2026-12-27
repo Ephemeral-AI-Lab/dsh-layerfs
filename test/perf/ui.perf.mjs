@@ -6,7 +6,7 @@
 //
 //   R=<a build folder>                 # bin/layerfs, bin/layerfs-daemon, bundle/linux-<arch>/ (read only)
 //   DSH_LAYERFS_DEV_DIR=$PWD/.dev-perf \
-//   DSH_LAYERFS_DEV_OVERLAY=<fake-llm overlay naming this checkout's dev/fake-llm/index.js> \
+//   DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml \
 //   LFS_REAL_CLI=$R/bin/layerfs LFS_COUNT_FILE=$PWD/.dev-perf/spawns.log \
 //   DSH_LAYERFS_CLI=$PWD/test/fixtures/cli-count.sh \
 //   node scripts/dev.mjs --port 3095

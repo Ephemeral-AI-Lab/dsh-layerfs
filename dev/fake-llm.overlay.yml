@@ -3,7 +3,7 @@
 # See dev/fake-llm/README.md.
 - insert:
     - id: fake-llm
-      name: /Users/yifanxu/Ephemeral-AI-Lab/dsh-layerfs/dev/fake-llm/index.js
+      name: __DSH_LAYERFS_FAKE_LLM__
       config:
         provider: fake
         model: scripted

@@ -21,7 +21,9 @@ DSH_LAYERFS_DEV_DIR=$PWD/.dev-fakellm node tools/e2e-chat.mjs   # one turn, prin
 
 The overlay (`dev/fake-llm.overlay.yml`):
 
-- inserts this plugin by absolute path (edit the path if the checkout moves);
+- inserts this plugin from the checkout running `scripts/dev.mjs`. The script expands
+  `__DSH_LAYERFS_FAKE_LLM__` to a file URL in the generated patch, so the same
+  overlay works in every worktree.
 - patches `agent-default-model` to `fake/scripted`, so new sessions use it;
 - patches `workspace-controller.documentsDirectory` to `$DSH_HOME/../documents`,
   so the first-use "Default workspace" is

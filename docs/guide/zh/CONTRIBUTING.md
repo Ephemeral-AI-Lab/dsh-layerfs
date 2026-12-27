@@ -1,4 +1,4 @@
-<!-- source: 567b1c20fba4 -->
+<!-- source: e6e42f103c40 -->
 # 编写和更新界面指南
 
 这份指南逐页讲解 dsh-layerfs 的界面：每一页是做什么用的，页上每个组件显示什么，每个操作会做什么，
@@ -113,7 +113,7 @@ Links to the pages this one leads to.
 
 1. 用独立的主目录启动一个旁路服务器（这里用 3097 端口；绝不用 3080）：
    ```bash
-   DSH_LAYERFS_DEV_DIR=$PWD/.dev-guide DSH_LAYERFS_DEV_OVERLAY=<a copy of dev/fake-llm.overlay.yml naming this checkout's dev/fake-llm/index.js> node scripts/dev.mjs --port 3097
+   DSH_LAYERFS_DEV_DIR=$PWD/.dev-guide DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs --port 3097
    ```
 2. 通过 `tools/guide/calls.mjs` 在 Docker 机器上创建 Store `demo-starter`（`POST /api/stores`），
    把一个示例文件夹导入为它的项目 `bookshelf`（带 `source` 文件夹的 `POST /api/projects`）。

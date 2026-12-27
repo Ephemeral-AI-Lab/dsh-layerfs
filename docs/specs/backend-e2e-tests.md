@@ -236,13 +236,12 @@ behind the count shim, and builds private homes `.dev-perf-S/home` and
 Each repetition uses new route groups, so caches start cold. Results:
 `.dev-perf-host/<sha>.json`.
 
-Side server (private home; never `~/.layerfs` or 3080). In a worktree the fake-llm
-overlay must name *this* checkout's `dev/fake-llm/index.js`: naming another
-checkout's makes DSH resolve `dsh-layerfs` there and serve that checkout's client.
+Side server (private home, never `~/.layerfs` or 3080). `scripts/dev.mjs` resolves
+the bundled overlay's fake model in this checkout so DSH serves its client.
 
 ```
 # crawl: seed once, then crawl (~9 min for 2 sizes × 2 schemes; --sizes/--schemes/--only narrow it)
-DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl DSH_LAYERFS_DEV_OVERLAY=<overlay> node scripts/dev.mjs --port 3117
+DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl DSH_LAYERFS_DEV_OVERLAY=$PWD/dev/fake-llm.overlay.yml node scripts/dev.mjs --port 3117
 DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl node test/e2e-sessions.mjs --keep
 DSH_LAYERFS_DEV_DIR=$PWD/.dev-crawl node test/e2e-crawl.mjs --keep-going
 
