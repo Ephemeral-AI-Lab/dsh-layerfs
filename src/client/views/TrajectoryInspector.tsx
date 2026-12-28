@@ -21,6 +21,8 @@ import { dateTime } from '../ui/locale-sync.ts'
 import { OpProject, opProject, ProjectMarksContext } from './project-marks.tsx'
 import { ProjectTag } from './ProjectPicker.tsx'
 import { projectHue } from './session-projects.ts'
+import { BrandLine, HarnessCallContext, HarnessSessionLabel } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfBackground, harnessBrandOfCheckpoint, harnessBrandOfSession, harnessBrandOfToolCall, harnessBrandOfTraceOp } from '../../shared/harness-brand.ts'
 
 /** What the inspector shows. */
 export type Inspected =
@@ -148,10 +150,16 @@ function VersionLine({ version, t, onOpen, project }: { version: TraceVersion, t
 }
 
 /** A call's LayerFS calls, each with its outcome, time and versions (exported for its own test). */
-export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
+export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs, turn, checkpointKind, sessionTitle }: {
   ops: readonly TraceOp[], sessionId: string, step?: string | undefined, t: Translate, onOpen: OpenVersion
   /** Opens the Logs page filtered to this call's receipt tag; refused and failed calls offer it. */
   onOpenLogs?: ((tag: string) => void) | undefined
+  /** The turn the calls belong to, when the caller knows it. */
+  turn?: number | undefined
+  /** The checkpoint kind, for a checkpoint's Host save. */
+  checkpointKind?: string | undefined
+  /** The session title, when the page knows it. */
+  sessionTitle?: string | undefined
 }): ReactNode {
   const marks = useContext(ProjectMarksContext)
   if (!ops.length) return <p className={css.note}>{t('trajNoLayerfs')}</p>
@@ -162,6 +170,10 @@ export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
         const openOp: OpenVersion = onOpen && project ? (v) => onOpen(v, project) : onOpen
         const outcome = opOutcome(t, op)
         const failed = op.outcome !== 'success' || (op.exit ?? 0) !== 0
+        const brand = harnessBrandOfTraceOp(op, {
+          sessionId, ...(step ? { toolCallId: step } : {}), ...(turn !== undefined ? { turn } : {}),
+          ...(checkpointKind ? { checkpointKind } : {}), ...(sessionTitle ? { sessionTitle } : {}),
+        })
         return (
           <li key={op.id} className={css.opItem}>
             <OpProject op={op} />
@@ -171,6 +183,7 @@ export function OpsList({ ops, sessionId, step, t, onOpen, onOpenLogs }: {
               {op.at ? <span>{clock(op.at)}</span> : null}
               {op.ms !== undefined ? <span>{durationText(t, op.ms)}</span> : null}
             </span>
+            <HarnessCallContext brand={brand} t={t} className={css.opHarnessDetail} />
             {failed && onOpenLogs && step
               ? <Button variant="ghost" size="sm" className={css.openHistory} onClick={() => onOpenLogs(`${step}:${op.id}`)}>{t('trajOpenInLogs')}</Button>
               : null}
@@ -333,7 +346,7 @@ function ToolBody({ record, tab, detail, t, onOpen, layerfs, sessionId, onOpenLo
     const older = record.opsTotal !== undefined ? record.opsTotal - record.ops.length : 0
     return (
       <>
-        <OpsList ops={record.ops} sessionId={sessionId} step={record.kind === 'tool' ? record.callId : undefined} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
+        <OpsList ops={record.ops} sessionId={sessionId} step={record.kind === 'tool' ? record.callId : undefined} turn={record.turn} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
         {older > 0 ? <p className={css.note}>{t('trajCallsNotLoaded', { n: older })}</p> : null}
       </>
     )
@@ -560,13 +573,14 @@ export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLo
   onOpenLogs?: ((tag: string) => void) | undefined
   api: LayerfsApi, turn: number, branch: string | null
 }): ReactNode {
-  if (tab === 'layerfs') return <OpsList ops={checkpoint.op ? [checkpoint.op] : []} sessionId={sessionId} step="host.checkpoint" t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
+  if (tab === 'layerfs') return <OpsList ops={checkpoint.op ? [checkpoint.op] : []} sessionId={sessionId} step="host.checkpoint" turn={turn} checkpointKind={checkpoint.kind} t={t} onOpen={onOpen} onOpenLogs={onOpenLogs} />
   if (tab === 'timing') return <Timing t={t} start={checkpoint.op?.at ?? checkpoint.at} end={checkpoint.op?.at !== undefined && checkpoint.op.ms !== undefined ? checkpoint.op.at + checkpoint.op.ms : undefined} />
   const version = checkpointVersion(checkpoint)
   // A turn that wrote several Branches (in one project or several): one version per entry, each with its
   // project and Branch, opening History in that project. The checkpoint's own commit is only the first entry's.
   const entries = checkpointEntries(checkpoint)
   const several = entries.length > 1 && !!version
+  const brand = harnessBrandOfCheckpoint(checkpoint, { sessionId, turn })
   return (
     <dl className={css.fields}>
       <Field label={t('trajMessage')}>{checkpoint.message}</Field>
@@ -582,6 +596,7 @@ export function CheckpointBody({ checkpoint, tab, t, onOpen, sessionId, onOpenLo
         ))}</ul></Field>
         : version ? <Field label={t('trajVersion')}><ul className={css.versionList}><VersionLine version={version} t={t} onOpen={onOpen} /></ul></Field> : null}
       {checkpoint.inherited ? <Field label={t('trajOrigin')}>{t('trajInherited')}</Field> : null}
+      <dd className={css.fieldWide}><HarnessCallContext brand={brand} t={t} className={css.checkpointHarness} /></dd>
       <dd className={css.fieldWide}><CheckpointActions api={api} sessionId={sessionId} checkpoint={checkpoint} turn={turn} branch={branch} t={t} /></dd>
     </dl>
   )
@@ -596,7 +611,7 @@ const REQUEST_TABS: Tab[] = ['summary', 'payload', 'tools', 'timing']
 /** The observation row: its counter, nothing to read. */
 const OBSERVATION_TABS: Tab[] = ['summary']
 
-export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onClose, onOpen, onOpenLogs, cache, diffs, t, layerfs = true, branch = null }: {
+export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onClose, onOpen, onOpenLogs, cache, diffs, t, layerfs = true, branch = null, sessionTitle }: {
   api: LayerfsApi
   /** The session's current Branch (null: a fork that has not run yet), for Restore's words. */
   branch?: string | null
@@ -614,6 +629,8 @@ export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onC
   t: Translate
   /** A project session: tool calls get the LayerFS tab. */
   layerfs?: boolean
+  /** The session title, when the page knows it. */
+  sessionTitle?: string | undefined
 }): ReactNode {
   const record = inspected.kind === 'record' ? inspected.record : null
   const diffTab = !!record && (record.kind === 'system' || record.kind === 'request') && !!record.promptChanged && record.previousSeq !== undefined
@@ -633,6 +650,12 @@ export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onC
   const promptDiff = usePromptDiff(api, sessionId, record, diffCache, current === 'diff')
   const uid = useId()
   const kind = record ? record.kind : inspected.kind === 'checkpoint' ? 'checkpoint' : 'layerfs'
+  const sessionBrand = harnessBrandOfSession({ sessionId, ...(sessionTitle ? { title: sessionTitle } : {}), local: true })
+  const recordBrand = record?.kind === 'tool'
+    ? harnessBrandOfToolCall(record, { sessionId, ...(sessionTitle ? { sessionTitle } : {}), turn: inspected.turn })
+    : record?.kind === 'observation'
+      ? harnessBrandOfBackground({ sessionId, ...(sessionTitle ? { sessionTitle } : {}), turn: inspected.turn })
+    : undefined
   const where = [
     inspected.turn > 0 ? t('trajTurn', { n: inspected.turn }) : t('trajBeforeTurns'),
     record?.step !== undefined ? t('trajStep', { n: record.step }) : null,
@@ -679,6 +702,11 @@ export function TrajectoryInspector({ api, sessionId, inspected, tab, onTab, onC
         <span className={css.inspectorTitle} title={where} data-traj-title="">{where}</span>
         <Button variant="ghost" size="sm" icon={<IconCloseOutlineRegular size={14} />} aria-label={t('trajClose')} title={t('trajClose')} onClick={onClose} />
       </header>
+      <div className={css.inspectorHarness}>
+        <BrandLine t={t} />
+        <HarnessSessionLabel brand={sessionBrand} t={t} />
+      </div>
+      {recordBrand ? <HarnessCallContext brand={recordBrand} t={t} className={css.recordHarness} /> : null}
       {tabs.length > 1 ? (
         <div className={css.tabs} role="tablist" aria-label={t('trajDetails')} onKeyDown={onTabKey} ref={tabRow}>
           {tabs.map((value) => (

@@ -35,3 +35,8 @@ export function useAuthorWords(t: Translate): (author: string) => string {
   const name = useContext(Names)
   return useCallback((author: string) => authorWords(author, t, name), [t, name])
 }
+
+/** The page's session-name resolver, for the Harness Commit attribution block. */
+export function useAuthorSessionName(): SessionName {
+  return useContext(Names)
+}

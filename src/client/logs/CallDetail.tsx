@@ -20,6 +20,8 @@ import type { LogsT } from './locale.ts'
 import { checkpointWords, sessionParts } from './session-words.ts'
 import type { FailureCause } from './cause.ts'
 import { openStorage } from '../projects/navigation.ts'
+import { BrandLine, HarnessCallContext } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfLine } from '../../shared/harness-brand.ts'
 import css from './logs.module.css'
 
 /** A Copy button with a one-second "Copied". */
@@ -119,8 +121,16 @@ function DetailBody({ api, t, line, labels, onCalls, cause, repeats = 0, onClose
 }): ReactNode {
   const parts = commandParts(line.argv)
   const version = line.commit ?? line.layer
+  const brand = harnessBrandOfLine(line)
   return (
     <div className={css.detailBody}>
+      <section className={css.detailSection} aria-label={t('brandCallFrom')} data-testid="logs-detail-harness">
+        <div className={css.sectionHead}>
+          <h3 className={css.sectionTitle}>{t('brandCallFrom')}</h3>
+          <BrandLine t={t} />
+        </div>
+        <HarnessCallContext brand={brand} t={t} />
+      </section>
       <section className={css.detailSection} aria-label={t('secCommand')}>
         <div className={css.sectionHead}>
           <h3 className={css.sectionTitle}>{t('secCommand')}</h3>
@@ -164,7 +174,7 @@ function DetailBody({ api, t, line, labels, onCalls, cause, repeats = 0, onClose
               </span>
             )}
           </DetailFact>
-          <DetailFact label={t('factSession')}>{line.dsh && <SessionFact t={t} label={line.dsh} />}</DetailFact>
+          <DetailFact label={t('brandSession')}>{line.dsh && <SessionFact t={t} label={line.dsh} />}</DetailFact>
         </dl>
         {line.dsh && <SessionActions api={api} t={t} line={line} label={line.dsh} onCalls={onCalls} />}
       </section>

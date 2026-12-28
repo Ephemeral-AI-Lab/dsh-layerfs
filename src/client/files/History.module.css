@@ -945,3 +945,12 @@
   font-size: 12px;
   line-height: 18px;
 }
+
+/* DeepSeek Harness attribution in the Commit inspector. */
+.harnessBrandLine {
+  margin: 4px 0 0;
+}
+
+.harnessCommit {
+  margin: 8px 0;
+}

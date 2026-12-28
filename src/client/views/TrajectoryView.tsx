@@ -15,7 +15,7 @@ import clsx from 'clsx'
 import { Button, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconDatabaseOutlineRegular, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
 import { StatusDot } from '../ui/StatusDot.tsx'
 import type { LayerfsApi } from '../api.ts'
-import { EmptyState, ErrorState, Loading } from '../files/States.tsx'
+import { EmptyState, ErrorState } from '../files/States.tsx'
 import { cachedAnswer, useQuery } from '../files/use-query.ts'
 import { isUnchanged, type RequestRecord, type ToolRecord, type TraceCheckpointRow, type TraceVersion, type TrajectoryAnswer, type TrajectoryRecord, type TrajectoryReply, type TrajectoryTurn } from '../../shared/trajectory.ts'
 import { FILES_VIEW, HISTORY_VIEW, useNoComposer, ViewCrumb, type ViewProps } from './FileViews.tsx'
@@ -30,6 +30,8 @@ import { openLogs } from '../logs/request.ts'
 import { boxOf, cancelMotion, EASE_OPEN, FADE_MS, fade, fromKeyboard, morph, motionMs, reducedMotion, refresh, SWAP_FROM } from '../ui/flip.ts'
 import { clock, durationText, KindCell, OlderFooter, OpLine, toolsDelta, usageText, Versions, type OpenVersion } from './TrajectoryParts.tsx'
 import { TrajectoryTimeline } from './TrajectoryTimeline.tsx'
+import { BrandLine, HarnessBrandEmpty, HarnessBrandLoading, HarnessCallContext, HarnessOfflineNote, HarnessSessionLabel } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfCheckpoint, harnessBrandOfSession, harnessBrandOfTraceOp } from '../../shared/harness-brand.ts'
 import {
   checkpointVersion, filterTurns, flattenRows, focusTarget, knownTimelineOpen, mergeOlder, opWrites, rebaseOlder, recentTurns, recordMatches, resolveTimelineOpen, ROW_PAGE, SAVES, totalRecords,
   selectionTurn, timeSpan, type Row, type Selection, type TimelineChoice,
@@ -283,6 +285,7 @@ export function RecordText({ record, t }: { record: TrajectoryRecord, t: Transla
     return (
       <span className={css.text}>
         <span className={css.plain}>{record.text}</span>
+        <span className={css.badge} data-call-origin="background">{t('brandBackgroundCall')}</span>
         {record.top?.length ? <span className={css.muted} title={record.top.join(' · ')}>{record.top.slice(0, 3).join(' · ')}{record.top.length > 3 ? ` +${record.top.length - 3}` : ''}</span> : null}
       </span>
     )
@@ -318,6 +321,8 @@ function TurnHead({ turn, t }: { turn: TrajectoryTurn, t: Translate }): ReactNod
 
 interface RowHandlers {
   t: Translate
+  sessionId: string
+  sessionTitle?: string | undefined
   now: number
   selected: Selection | null
   onSelect: (key: Selection, tab?: InspectorTab) => void
@@ -393,15 +398,22 @@ function TableRow({ row, h }: { row: Row, h: RowHandlers }): ReactNode {
       )
     }
     case 'op':
+      {
+        const brand = harnessBrandOfTraceOp(row.op, {
+          sessionId: h.sessionId, ...(h.sessionTitle ? { sessionTitle: h.sessionTitle } : {}), turn: row.turn,
+          ...(row.callId ? { toolCallId: row.callId } : {}),
+        })
       return (
         <div className={clsx(css.row, css.opRow, row.parent === h.selected && css.selectedChild)} data-row={row.key}>
           <span />
           <button type="button" className={css.opMain} onClick={() => h.onSelect(row.parent, 'layerfs')}>
-            <OpLine op={row.op} t={t} onOpen={h.onOpen} />
+            <OpLine op={row.op} t={t} onOpen={h.onOpen} brand={brand} />
           </button>
         </div>
       )
+      }
     case 'orphan':
+      {
       return (
         <div className={clsx(css.row, row.key === h.selected && css.selected)} data-row={row.key}>
           <span />
@@ -411,9 +423,10 @@ function TableRow({ row, h }: { row: Row, h: RowHandlers }): ReactNode {
           </button>
           <span />
           <span className={css.meta}>{clock(row.ops[0]?.at)}</span>
-          <div className={css.inlineOps}>{row.ops.map((op) => <OpLine key={op.id} op={op} t={t} onOpen={h.onOpen} />)}</div>
+          <div className={css.inlineOps}>{row.ops.map((op) => <OpLine key={op.id} op={op} t={t} onOpen={h.onOpen} brand={harnessBrandOfTraceOp(op, { sessionId: h.sessionId, ...(h.sessionTitle ? { sessionTitle: h.sessionTitle } : {}), turn: row.turn, ...(row.callId ? { toolCallId: row.callId } : {}) })} />)}</div>
         </div>
       )
+      }
     case 'host':
       return (
         <div className={clsx(css.row, row.key === h.selected && css.selected, !row.shown.length && css.quiet)} data-row={row.key}>
@@ -424,12 +437,13 @@ function TableRow({ row, h }: { row: Row, h: RowHandlers }): ReactNode {
           </button>
           <span />
           <span />
-          {row.shown.length ? <div className={css.inlineOps}>{row.shown.map((op) => <OpLine key={op.id} op={op} t={t} onOpen={h.onOpen} />)}</div> : null}
+          {row.shown.length ? <div className={css.inlineOps}>{row.shown.map((op) => <OpLine key={op.id} op={op} t={t} onOpen={h.onOpen} brand={harnessBrandOfTraceOp(op, { sessionId: h.sessionId, ...(h.sessionTitle ? { sessionTitle: h.sessionTitle } : {}), turn: row.turn })} />)}</div> : null}
         </div>
       )
     case 'checkpoint': {
       const { checkpoint } = row
       const version = checkpointVersion(checkpoint)
+      const brand = harnessBrandOfCheckpoint(checkpoint, { sessionId: h.sessionId, ...(h.sessionTitle ? { sessionTitle: h.sessionTitle } : {}), turn: row.turn })
       return (
         <div className={clsx(css.row, css.checkpointRow, row.key === h.selected && css.selected)} data-row={row.key}>
           <span />
@@ -441,6 +455,7 @@ function TableRow({ row, h }: { row: Row, h: RowHandlers }): ReactNode {
               {checkpoint.error
                 ? <span className={css.warnText}>{t('trajFailed', { code: checkpoint.error.code })}</span>
                 : SAVES.has(checkpoint.kind) ? <span className={css.muted}>{checkpoint.changed > 0 ? t('trajChanged', { n: checkpoint.changed }) : t('trajUnchanged')}</span> : null}
+              <HarnessCallContext brand={brand} t={t} compact className={css.rowHarness} />
             </span>
           </button>
           {version ? <Versions versions={[version]} t={t} onOpen={h.onOpen} /> : <span />}
@@ -453,7 +468,7 @@ function TableRow({ row, h }: { row: Row, h: RowHandlers }): ReactNode {
 
 export function TrajectoryView(props: ViewProps): ReactNode {
   const { api, t, sessionId, sessions, openView, viewRequest, completeViewRequest } = props
-  const { byId } = useSessionRows(sessions)
+  const { byId, title: sessionTitleOf, label: sessionLabelOf } = useSessionRows(sessions)
   const running = !!byId[sessionId]?.running
   const { answer: first, error, readError, loading, reload } = useTrajectory(api, sessionId, running)
   // Older pages loaded on request, merged under the first page they were read
@@ -487,6 +502,8 @@ export function TrajectoryView(props: ViewProps): ReactNode {
   const root = rootOf(sessionId, byId)
   const bindings = useSessionProjects(api, root)
   const layerfs = hasBound(bindings.projects) || !!answer?.project
+  const sessionName = sessionTitleOf(sessionId) ?? sessionLabelOf(sessionId)
+  const sessionBrand = harnessBrandOfSession({ sessionId, ...(sessionName ? { title: sessionName } : {}), local: true })
   useNoComposer(props.hideComposer, layerfs)
   // each LayerFS call's project tag: a click makes it the active project and opens Files
   const marks = useMemo<ProjectMarks | null>(() => bindings.projects?.length ? {
@@ -702,14 +719,14 @@ export function TrajectoryView(props: ViewProps): ReactNode {
 
   const inspected = answer && selected ? inspectedOf(answer, selected, t) : null
   const handlers: RowHandlers = {
-    t, now, selected, onSelect: choose, onOpen,
+    t, sessionId, ...(sessionName ? { sessionTitle: sessionName } : {}), now, selected, onSelect: choose, onOpen,
     onToggleTurn: (turn, open) => setTurnOverride((m) => new Map(m).set(turn, open)),
     onToggleCall: (record, open) => setCallOverride((m) => new Map(m).set(record.seq, open)),
     onToggleContext: (turn, open) => setContextOpen((s) => { const n = new Set(s); if (open) n.add(turn); else n.delete(turn); return n }),
   }
 
-  if (!answer && error) return <div className={views.frame}><ErrorState title={t('readFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
-  if (!answer) return <div className={views.frame}><Loading label={t('loading')} /></div>
+  if (!answer && error) return <div className={views.frame}><div className={css.harnessState}><BrandLine t={t} /><HarnessOfflineNote api={api} t={t} /></div><ErrorState title={t('readFailed')} error={error} retryLabel={t('retry')} onRetry={reload} /></div>
+  if (!answer) return <div className={views.frame}><div className={css.harnessState}><BrandLine t={t} /><HarnessOfflineNote api={api} t={t} /></div><HarnessBrandLoading t={t} label={t('loading')} /></div>
   const empty = !turns.some((turn) => turn.records.length || turn.orphanCalls.length || turn.hostOps.length || turn.checkpoints.length)
   // The header's counts: the version totals the old head line showed, then the span.
   const countsText = [
@@ -721,6 +738,11 @@ export function TrajectoryView(props: ViewProps): ReactNode {
     <div className={clsx(views.frame, css.frame)}>
       <ViewCrumb label={t('tabTrajectory')} t={t} />
       <div className={css.controlsCard}>
+        <div className={css.harnessBar}>
+          <BrandLine t={t} />
+          <HarnessSessionLabel brand={sessionBrand} t={t} />
+        </div>
+        <HarnessOfflineNote api={api} t={t} />
         <div className={css.toolbar} role="toolbar" aria-label={t('trajToolbar')} data-filters={filtersOpen || undefined}>
           <button type="button" className={clsx(css.action, css.filtersToggle)} aria-expanded={filtersOpen}
             onClick={() => setFiltersOpen((open) => !open)}>
@@ -769,7 +791,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
       </div>
       <div className={css.body}>
         <div className={css.table} ref={scroller}>
-          {empty ? <EmptyState title={t('trajEmpty')} />
+          {empty ? <EmptyState title={t('trajEmpty')}><HarnessBrandEmpty t={t} /></EmptyState>
             : !rows.length ? <EmptyState title={t('trajNoMatch')} />
             : (
               <>
@@ -793,6 +815,7 @@ export function TrajectoryView(props: ViewProps): ReactNode {
         </div>
         {inspected ? (
           <TrajectoryInspector api={api} sessionId={sessionId} inspected={inspected} tab={tab} onTab={setTab} layerfs={layerfs} branch={answer?.branch ?? null}
+            {...(sessionName ? { sessionTitle: sessionName } : {})}
             onClose={() => setSelected(null)} onOpen={onOpen} cache={cache} diffs={diffs} t={t}
             onOpenLogs={(tag) => openLogs(api, { tag })} />
         ) : null}

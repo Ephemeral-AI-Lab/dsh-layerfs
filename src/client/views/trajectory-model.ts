@@ -490,7 +490,7 @@ export type Row =
   | { type: 'turn', key: string, turn: TrajectoryTurn, open: boolean }
   | { type: 'contextToggle', key: string, turn: number, count: number, open: boolean }
   | { type: 'record', key: Selection, turn: number, record: TrajectoryRecord, open: boolean }
-  | { type: 'op', key: string, turn: number, op: TraceOp, parent: Selection }
+  | { type: 'op', key: string, turn: number, op: TraceOp, parent: Selection, callId?: string }
   | { type: 'orphan', key: Selection, turn: number, callId: string, ops: TraceOp[] }
   | { type: 'host', key: Selection, turn: number, shown: TraceOp[], reads: number }
   | { type: 'checkpoint', key: Selection, turn: number, checkpoint: TraceCheckpoint }
@@ -532,7 +532,7 @@ export function flattenRows(turns: readonly TrajectoryTurn[], expansion: Expansi
       const key = rowKeyOf(record)
       const callOpen = record.kind === 'tool' && record.ops.length > 0 && expansion.callOpen(record)
       rows.push({ type: 'record', key, turn: turn.turn, record, open: callOpen })
-      if (callOpen && record.kind === 'tool') for (const op of record.ops) rows.push({ type: 'op', key: `${key}:${op.id}`, turn: turn.turn, op, parent: key })
+      if (callOpen && record.kind === 'tool') for (const op of record.ops) rows.push({ type: 'op', key: `${key}:${op.id}`, turn: turn.turn, op, parent: key, callId: record.callId })
     }
     for (const call of turn.orphanCalls) rows.push({ type: 'orphan', key: orphanKey(call.callId), turn: turn.turn, callId: call.callId, ops: call.ops })
     if (turn.hostOps.length) {

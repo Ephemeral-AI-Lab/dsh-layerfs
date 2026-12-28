@@ -3,6 +3,7 @@
  * docs/specs/layerfs-trajectory.md): one receipt as a `TraceOp` with the
  * versions it named, and a checkpoint.
  */
+import type { HarnessDisplayFields } from './harness-brand.ts'
 
 /** What a call did to a saved version (the receipt's `VersionLink.effect`). */
 export type TraceEffect = 'created' | 'unchanged' | 'referenced'
@@ -17,7 +18,7 @@ export interface TraceVersion {
 }
 
 /** One LayerFS call (a receipt). */
-export interface TraceOp {
+export interface TraceOp extends HarnessDisplayFields {
   /** Receipt id. */
   id: string
   origin: 'tool' | 'host'
@@ -40,7 +41,7 @@ export interface TraceOp {
 }
 
 /** A save of the session's files that closes or marks a turn. */
-export interface TraceCheckpoint {
+export interface TraceCheckpoint extends HarnessDisplayFields {
   kind: 'base' | 'turn' | 'manual' | 'restore' | 'idle'
   commit: string | null
   branch: string | null

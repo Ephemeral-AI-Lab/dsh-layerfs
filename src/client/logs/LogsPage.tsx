@@ -20,7 +20,7 @@ import {
   LOGS_EVENT, receiptOfTag,
   type LabeledLine, type LogsListAnswer, type LogsResetAnswer,
 } from '../../shared/logs.ts'
-import { ConfirmDialog, Empty, LinkButton, LoadError, Loading, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
+import { ConfirmDialog, Empty, LinkButton, LoadError, MenuSelect, Page, PageHead, Refusal, StateChip, type RefusalLabels } from '../ui/index.tsx'
 import { CallDetail } from './CallDetail.tsx'
 import { argsOf, DEFAULT_FILTERS, emptyAction, listState, refreshDelay, scansLog, SINCE_SKEW_MS, type ClientChoice, type Filters, type OutcomeChoice } from './filters.ts'
 import { CommandCell } from './Command.tsx'
@@ -37,6 +37,8 @@ import { useLocaleRevision } from '../ui/locale-sync.ts'
 import { useHostEvents } from '../storage/hooks.ts'
 import type { StorageView } from '../storage/types.ts'
 import { failureCause, failureKey, recentFailures, storageT, type FailureCause } from './cause.ts'
+import { BrandLine, HarnessBrandEmpty, HarnessBrandLoading, HarnessCallContext, HarnessOfflineNote } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfLine } from '../../shared/harness-brand.ts'
 import css from './logs.module.css'
 
 /** A pre-filtered open shows exactly the tagged calls: every other filter is cleared. */
@@ -363,12 +365,14 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
   return (
     <Page label={t('title')}>
       <PageHead title={t('title')}
+        intro={<BrandLine t={t} />}
         actions={(
           <>
             <Button variant="ghost" size="sm" className={css.headerAction} icon={<IconRefreshOutlineRegular size={14} />} disabled={loading} onClick={() => { void load('replace') }}>{t('refresh')}</Button>
             <Button variant="outline" size="sm" className={css.headerAction} disabled={!data || logEmpty.value === true} onClick={() => setConfirming(true)}>{t('reset')}</Button>
           </>
         )} />
+      <HarnessOfflineNote api={api} t={t} />
       {removed !== undefined && <p className={css.note} role="status">{t('resetDone', { n: removed })}</p>}
 
       {/* the filter row and the kind chips are one toolbar, close to the head and the table */}
@@ -401,7 +405,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
       <div className={css.workMain}>
       {error !== undefined && !data && <LoadError title={t('loadFailed')} error={error} labels={refusalLabels(t)} retryLabel={t('retry')} onRetry={() => { void load('replace') }} />}
       {error !== undefined && data && <Refusal error={error} labels={refusalLabels(t)} compact />}
-      {!data && loading && error === undefined && <Loading label={t('loading')} />}
+      {!data && loading && error === undefined && <HarnessBrandLoading t={t} label={t('loading')} />}
       {data && (state === 'onlyBackground' || state === 'notYet' ? (
         <Empty title={state === 'onlyBackground' ? t('emptyBackground') : t('emptyNotYet')}>
           <span className={css.emptyActions}>
@@ -416,7 +420,7 @@ export function LogsPage({ api, t, refreshKey = 0 }: { refreshKey?: number, api:
               <Empty title={t('emptyWrites')}>
                 <LinkButton onClick={() => set({ writes: false })}>{t('showReads')}</LinkButton>
               </Empty>
-            ) : <Empty title={t('empty')} />
+            ) : <Empty title={t('empty')}><HarnessBrandEmpty t={t} /></Empty>
       ) : (
         <div className={css.tableCard}>
           <table role="table" className={css.table} aria-busy={loading || more} aria-label={t('tableLabel')}>
@@ -537,6 +541,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
     claim && cause?.store ? t('causeTip', { store: cause.store, state: claim.state }) : t('causeUnknownTip'),
     repeats > 1 ? t('repeats', { n: repeats }) : undefined,
   ].filter(Boolean).join(' · ')
+  const brand = harnessBrandOfLine(line)
   return (
     <tr role="row" className={clsx(css.row, background && css.backgroundRow)} tabIndex={0} data-key={rowKey} data-background={background || undefined} aria-describedby={focused ? popoverId : undefined}
       onClick={(e) => { if (opensDetail(e)) onOpen() }} onKeyDown={onKeyDown}
@@ -550,6 +555,7 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
       <td role="cell" className={clsx(css.muted, css.wClient)}>{line.client}</td>
       <td role="cell" className={css.commandCell}>
         <CommandCell parts={parts} focusOpen={focused} popoverId={popoverId} disabled={detailOpen} />
+        <HarnessCallContext brand={brand} t={t} compact className={css.harnessLine} />
         {claim && cause?.store && (() => {
           const text = t('causeShort', { store: cause.store, state: claim.why ? `${claim.state} — ${claim.why}` : claim.state })
           return <span className={css.causeLine} data-cause="" title={text}>{text}</span>
@@ -574,4 +580,3 @@ function Row({ api, t, line, now, rowKey, detailOpen, background = false, onOpen
     </tr>
   )
 }
-

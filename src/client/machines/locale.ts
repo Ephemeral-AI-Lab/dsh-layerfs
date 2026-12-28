@@ -5,10 +5,12 @@
  * are shown as they came.
  */
 import { filesEn, filesZh } from '../files/locale.ts'
+import { harnessBrandEn, harnessBrandZh } from '../ui/harness-brand-locale.ts'
 
 export const NS = 'layerfsMachines'
 
 const en = {
+  ...harnessBrandEn,
   panel: 'Machines',
   boardIntro: 'Where this LayerFS home runs Sandboxes and keeps Stores. Reading this page starts nothing.',
   backToMachines: 'Back to Machines',
@@ -1764,6 +1766,7 @@ const en = {
 export type MachinesKey = keyof typeof en
 
 const zh: typeof en = {
+  ...harnessBrandZh,
   panel: '机器',
   boardIntro: '此 LayerFS 主目录运行 Sandbox、存放 Store 的位置。打开本页不会启动任何东西。',
   backToMachines: '返回机器',

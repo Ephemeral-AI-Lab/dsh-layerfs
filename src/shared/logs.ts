@@ -3,6 +3,8 @@
  * A line is LayerFS #659 §4 verbatim; `dsh` is this plugin's label, added by
  * the host's `logs.list` from the session sidecars and never stored in a line.
  */
+import type { HarnessDisplayFields } from './harness-brand.ts'
+
 /** Who made the call. This plugin always spawns the CLI, so its own lines are `cli`. */
 export type CallClient = 'cli' | 'node' | 'python' | 'rust'
 
@@ -41,7 +43,7 @@ export interface CallLine {
 }
 
 /** What a line means to a project session, when its tag or commit maps to one. */
-export interface CallLabel {
+export interface CallLabel extends HarnessDisplayFields {
   sessionId: string
   /** Session title when known, for display. */
   title?: string

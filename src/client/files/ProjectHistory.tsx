@@ -26,7 +26,9 @@ import { ExportChip, ExportInline } from '../exports/Export.tsx'
 import type { CommitDetail, CommitInfo, HistoryBranch, HistoryPage, Translate } from './types.ts'
 import css from './History.module.css'
 import filesCss from './Files.module.css'
-import { useAuthorWords } from './authors.tsx'
+import { useAuthorSessionName, useAuthorWords } from './authors.tsx'
+import { BrandLine, HarnessCommitContext, HarnessOfflineNote } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfCommit } from '../../shared/harness-brand.ts'
 
 /** Pages read past the first to reach a deep-linked Commit. */
 const DEEP_LINK_PAGES = 20
@@ -553,11 +555,15 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
   }, [shownSelection])
   const selectedCaller = detail.data?.item.caller || selectedCommit?.caller || null
   const author = useAuthorWords(t)
+  const sessionName = useAuthorSessionName()
+  const commitItem = detail.data?.item ?? selectedCommit
+  const commitBrand = commitItem ? harnessBrandOfCommit(commitItem, sessionName) : null
   const inspector = selected ? (
     <aside ref={cardRef} className={css.detail} aria-label={t('files_commitDetails')}>
       <button type="button" className={css.inspectorClose} aria-label={t('files_closeDetails')} onClick={closeInspector}><IconCloseOutlineRegular size={14} /></button>
       <span className={css.eyebrow} data-inspector-head="">{eyebrow}</span>
       <h3>{selectedEmpty ? branchLabel(selectedBranch, t) : detail.data?.item.message || selectedCommit?.message || eyebrow}</h3>
+      <BrandLine t={t} className={css.harnessBrandLine} />
       <dl>
         <dt>{t('files_branch')}</dt>
         <dd title={selectedBranch}>{branchLabel(selectedBranch, t)}</dd>
@@ -567,6 +573,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         {!selectedEmpty && selectedCaller ? <><dt>{t('files_author')}</dt><dd data-author={selectedCaller} title={selectedCaller}>{author(selectedCaller)}</dd></> : null}
         {!selectedEmpty && selectedCommit?.at ? <><dt>{t('files_when')}</dt><dd>{when(selectedCommit.at)}</dd></> : null}
       </dl>
+      {commitBrand ? <HarnessCommitContext brand={commitBrand} t={t} className={css.harnessCommit} /> : null}
       {!selectedLive ? <p>{t('files_neverReachedMain')}</p> : null}
       {!selectedEmpty && selectedCommit?.parent && !layout.byId.has(selectedCommit.parent) ? <p>{t('files_parentMissing', { id: shortId(selectedCommit.parent) })}</p> : null}
       {!selectedEmpty && selectedCommit?.sourceBranch ? <p title={selectedCommit.sourceBranch}>{t('files_sourceBranch')}: {branchLabel(selectedCommit.sourceBranch, t)}</p> : null}
@@ -648,6 +655,7 @@ export function ProjectHistory({ api, project, t, initialBranch, initialCommit, 
         </div>
       ) : null}
       {failure}
+      <HarnessOfflineNote api={api} t={t} />
       {forkBase ? (
         <div className={css.forkBase}>
           <button ref={forkRow} type="button" className={css.forkBaseRow} data-selected={view.selected === forkBase.base || undefined}

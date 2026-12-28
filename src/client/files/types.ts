@@ -2,6 +2,7 @@
  * The host API shapes the shared file views read (LayerFS Connect's
  * `host-api.ts`; the dsh-layerfs host serves the same bodies).
  */
+import type { HarnessDisplayFields } from '../../shared/harness-brand.ts'
 
 /** Translate a key of the caller's locale namespace (DSH's `t`). */
 export type Translate = (key: string, params?: Record<string, string | number>) => string
@@ -39,7 +40,7 @@ export interface FileWindow {
 }
 
 /** One Commit (or main's Layer) as the history routes answer it. */
-export interface CommitInfo {
+export interface CommitInfo extends HarnessDisplayFields {
   id: string
   branch: string
   message: string

@@ -16,6 +16,8 @@ import type { Translate } from './types.ts'
 import css from './History.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 import { useAuthorWords } from './authors.tsx'
+import { HarnessCallContext } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfCommit } from '../../shared/harness-brand.ts'
 
 const clamp = (n: number, min: number, max: number) => Math.max(min, Math.min(max, n))
 
@@ -598,6 +600,7 @@ export function HistoryGraph({ layout: latest, selected, branch, focus, onSelect
                 <>
                   <b>{branchLabel(hover.row.branch, t)}</b> <span>#{hover.row.slot.toLocaleString()}{clock(hover.row) ? ` · ${clock(hover.row)}` : ''} · {shortId(hover.row.id)}</span>
                   <div>{hover.row.commit?.message || savedKindWord(hover.row.kind, hover.row.commit?.kind, t)}</div>
+                  {hover.row.commit ? <div data-harness-tip=""><HarnessCallContext brand={harnessBrandOfCommit(hover.row.commit)} t={t} compact showCommit={false} /></div> : null}
                   {hover.row.commit?.caller ? <div data-author={hover.row.commit.caller}>{t('files_authorBy', { author: author(hover.row.commit.caller) })}</div> : null}
                 </>
               ) : (
