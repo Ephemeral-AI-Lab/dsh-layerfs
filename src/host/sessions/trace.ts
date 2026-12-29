@@ -16,6 +16,7 @@ import {
   RECEIPT_META_FIELD, receiptAggregateLines,
 } from '../../shared/trajectory.ts'
 import { isWrite, writesCall } from '../../shared/logs.ts'
+import { brandMetadataOf } from '../../shared/harness-meta.ts'
 import { promptChanges } from './prompt-diff.ts'
 
 /**
@@ -513,6 +514,7 @@ export function toOp(receipt: any, checkpoints: readonly any[], current: string 
     const branch = versionBranch(v, receipt, checkpoints, current)
     versions.push({ kind: v.kind, id: v.id, effect: v.effect, ...(branch ? { branch } : {}) })
   }
+  const brand = brandMetadataOf(receipt?.brand)
   return {
     id: String(receipt.id),
     origin: receipt.origin === 'host' ? 'host' : 'tool',
@@ -526,6 +528,7 @@ export function toOp(receipt: any, checkpoints: readonly any[], current: string 
     ...(receipt.exit === null || Number.isInteger(receipt.exit) ? { exit: receipt.exit } : {}),
     versions,
     ...(writesCall(Array.isArray(receipt.argv) && receipt.argv.length >= 2 ? receipt.argv : String(receipt.operation ?? '').split('.')) ? { writes: true } : {}),
+    ...(brand ? { brand } : {}),
   }
 }
 

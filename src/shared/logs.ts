@@ -4,6 +4,7 @@
  * the host's `logs.list` from the session sidecars and never stored in a line.
  */
 import type { HarnessDisplayFields } from './harness-brand.ts'
+import type { HarnessBrandMetadata } from './harness-meta.ts'
 
 /** Who made the call. This plugin always spawns the CLI, so its own lines are `cli`. */
 export type CallClient = 'cli' | 'node' | 'python' | 'rust'
@@ -59,6 +60,8 @@ export interface CallLabel extends HarnessDisplayFields {
     /** True only for a tag match on a checkpoint whose save created a version. */
     saved: boolean
   }
+  /** Structured DeepSeek Harness brand metadata from the joined session receipt, when present. */
+  brand?: HarnessBrandMetadata
 }
 
 export interface LabeledLine extends CallLine {

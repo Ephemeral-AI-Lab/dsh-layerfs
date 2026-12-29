@@ -4,6 +4,7 @@
  * versions it named, and a checkpoint.
  */
 import type { HarnessDisplayFields } from './harness-brand.ts'
+import type { HarnessBrandMetadata } from './harness-meta.ts'
 
 /** What a call did to a saved version (the receipt's `VersionLink.effect`). */
 export type TraceEffect = 'created' | 'unchanged' | 'referenced'
@@ -38,6 +39,8 @@ export interface TraceOp extends HarnessDisplayFields {
   versions: TraceVersion[]
   /** The call is of the write class (LayerFS `form.writes`); the host sets it from the pinned CLI's table. */
   writes?: boolean
+  /** Structured DeepSeek Harness brand metadata carried by the receipt, when present. */
+  brand?: HarnessBrandMetadata
 }
 
 /** A save of the session's files that closes or marks a turn. */

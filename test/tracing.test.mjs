@@ -18,7 +18,7 @@ await build({ stdin: { contents: "export * from './src/host/layerfs/tracing.ts';
 const L = await import(pathToFileURL(join(root, 'trace.mjs')))
 const { readOutput, hasOutput, compactRaw, execute, savedVersions, lineVersions, fastForwardOfOutput, exitOfOutput, receiptFromLine, withTraceContext, traceInvocation, managedCli, receiptOfTag } = L
 const id = '12' + 'a'.repeat(64), base = '32' + 'b'.repeat(64)
-const RECEIPT_KEYS = ['id', 'origin', 'sessionId', 'project', 'turn', 'toolCallId', 'operation', 'outcome', 'versions', 'captureGap', 'at', 'ms', 'argv', 'caller', 'tag', 'code', 'kind', 'execId', 'exit', 'step', 'target']
+const RECEIPT_KEYS = ['id', 'origin', 'sessionId', 'project', 'turn', 'toolCallId', 'operation', 'outcome', 'versions', 'captureGap', 'at', 'ms', 'argv', 'caller', 'tag', 'code', 'kind', 'execId', 'exit', 'step', 'target', 'brand']
 
 test('traceInvocation: tool and host steps shape tags; long steps are untagged', async () => {
   const rows = []
