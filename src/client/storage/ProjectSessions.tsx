@@ -28,6 +28,8 @@ import { newSessionPrompt, sessionLook, sessionsRunningFirst } from './project-s
 import { sessionsBlockedWhy, sessionsUnavailable } from './model.ts'
 import { useNewSession, useNow, useRunningSessions } from './hooks.ts'
 import type { StoreRow } from './types.ts'
+import { BrandLine, HarnessSessionLabel } from '../ui/HarnessBrand.tsx'
+import { harnessBrandOfSession } from '../../shared/harness-brand.ts'
 import css from './Storage.module.css'
 
 /** The New session button (the page header, this tab's header, its empty state). */
@@ -78,6 +80,7 @@ export function ProjectSessions({ api, t, project, tick, store }: {
   if (!read.loaded) return <Loading label={t('ptReadingSessions')} />
   return (
     <Section title={t('sessions')} count={String(sessions.length)} actions={sessions.length ? create : undefined}>
+      <div className={css.harnessBrand}><BrandLine t={t} /></div>
       {failed !== undefined ? <Refusal error={failed} labels={refusalLabels(t)} /> : null}
       {fresh.failed ? <Refusal error={new Error(fresh.failed)} labels={refusalLabels(t)} /> : null}
       {sessions.length === 0 ? (
@@ -98,13 +101,17 @@ export function ProjectSessions({ api, t, project, tick, store }: {
                 const look = sessionLook(x, isRunning)
                 const fail = look.kind === 'interrupted' ? formatSessionFailure(x.failure, x.error, t, store?.name ?? project.slice(0, project.indexOf('/')), undefined, store?.kind) : null
                 const title = x.title || t('ptUntitled')
+                const brand = harnessBrandOfSession(x)
                 return (
                   <tr key={x.sessionId} data-session={x.sessionId} data-session-state={look.kind}
                     className={down ? undefined : css.rowLink} tabIndex={down ? undefined : 0} role={down ? undefined : 'link'}
                     aria-label={down ? undefined : `${t('sessionsOpen')} ${title}`}
                     title={down ? t('ovSessionBlocked') : fail?.message ?? x.error ?? undefined}
                     onClick={() => open(x.sessionId)} onKeyDown={(e) => onKey(e, x.sessionId)}>
-                    <td data-card-title data-label={t('colSession')}><span className={css.rowTitle}>{title}</span></td>
+                    <td data-card-title data-label={t('colSession')}>
+                      <span className={css.rowTitle}>{title}</span>
+                      <HarnessSessionLabel brand={brand} t={t} className={css.sessionHarness} />
+                    </td>
                     <td data-label={t('colState')}>
                       <StateChip tone={look.tone ?? 'neutral'} dot={look.kind === 'running'} label={t(look.words)} />
                     </td>

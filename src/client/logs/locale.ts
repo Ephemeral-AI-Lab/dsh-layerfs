@@ -1,7 +1,10 @@
 /** Logs page copy (namespace `layerfsLogs`). */
+import { harnessBrandEn, harnessBrandZh } from '../ui/harness-brand-locale.ts'
+
 export const NS = 'layerfsLogs'
 
 const en = {
+  ...harnessBrandEn,
   panel: 'Logs',
   title: 'Logs',
   refresh: 'Refresh',
@@ -147,8 +150,8 @@ const en = {
   kindManual: 'manual checkpoint',
   kindRestore: 'restore',
   kindIdle: 'idle checkpoint',
-  originHost: 'host save',
-  originTool: 'tool call',
+  originHost: 'Host call',
+  originTool: 'Harness tool call',
   // empty
   empty: 'No calls yet',
   emptyFiltered: 'No calls match these filters',
@@ -175,6 +178,7 @@ const en = {
 }
 
 const zh: typeof en = {
+  ...harnessBrandZh,
   panel: '日志',
   title: '日志',
   refresh: '刷新',
@@ -316,8 +320,8 @@ const zh: typeof en = {
   kindManual: '手动检查点',
   kindRestore: '恢复',
   kindIdle: '空闲检查点',
-  originHost: '主机保存',
-  originTool: '工具调用',
+  originHost: 'Host 调用',
+  originTool: 'Harness 工具调用',
   empty: '还没有调用',
   emptyFiltered: '没有符合筛选条件的调用',
   emptyFilteredBody: '修改或清除筛选条件以查看更多调用。',

@@ -3,7 +3,7 @@
  * the root of a subagent tree, and the Sandbox map built from the session
  * binding and the agents' call log lines. No React, no host calls.
  */
-import { isWrite, type CallLine, type CallLabel } from '../../shared/logs.ts'
+import { isWrite, type CallLine, type CallLabel, type LabeledLine } from '../../shared/logs.ts'
 
 /** The bits of a DSH session summary the views read (`ctx.sessions.list`'s `byId` rows). */
 export interface SessionRow {
@@ -214,6 +214,12 @@ export interface MapEvent {
   argv: string[]
   /** The caller LayerFS recorded. */
   caller?: string
+  /** The Host's structured session label, when the log carried one. */
+  dsh?: CallLabel
+  /** The call came from an imported receipt. */
+  source?: 'receipt'
+  /** The call is of the write class. */
+  writes?: boolean
   /** The call's log tag, when `logs.output` may hold what it printed. */
   tag?: string
   output?: boolean
@@ -481,7 +487,7 @@ export function mergeCalls<L extends CallLine>(kept: readonly L[], fresh: readon
  *   are always shown (unless `seed` is false), and a Sandbox the calls name
  *   that is not among them is closed, unless a call on it is newer than the list.
  */
-export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly (CallLine & { dsh?: { turn?: number } })[]>>, live?: LiveSandboxes): SandboxMapModel {
+export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, calls: Readonly<Record<string, readonly LabeledLine[]>>, live?: LiveSandboxes): SandboxMapModel {
   const branches = new Set<string>()
   const sandboxes = new Map<string, MapSandbox>()
   const sandbox = (name: string) => {
@@ -557,7 +563,9 @@ export function buildSandboxMap(agents: MapAgent[], binding: MapBinding | null, 
       ...(run ? { folded: { id: idOf(run.first), n: run.n } } : {}),
       ...(target.branch ? { branch: target.branch } : {}), ...(target.ws ? { ws: target.ws } : {}), ...(execWs ? { execWs } : {}),
       ...(target.sandbox ? { sandbox: target.sandbox } : {}), ...(typeof line.dsh?.turn === 'number' ? { turn: line.dsh.turn } : {}),
-      ...(line.caller ? { caller: line.caller } : {}), ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
+      ...(line.caller ? { caller: line.caller } : {}), ...(line.dsh ? { dsh: line.dsh } : {}),
+      ...(line.source === 'receipt' ? { source: 'receipt' as const } : {}), ...(line.writes === true ? { writes: true } : {}),
+      ...(line.tag ? { tag: line.tag } : {}), ...((line as { output?: boolean }).output ? { output: true } : {}),
     })
   })
   // A folded read lands in its run's step, ahead of calls that started before it: keep `events` in start order (stable).

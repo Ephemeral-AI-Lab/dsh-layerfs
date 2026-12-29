@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { LayerfsApi } from '../api.ts'
 import type { SessionFailure } from '../../shared/pg-failure.ts'
+import type { HarnessDisplayFields } from '../../shared/harness-brand.ts'
 import { useQuery } from '../files/use-query.ts'
 import type { MachinesView } from '../machines/model.ts'
 import { useHostEvents } from '../storage/hooks.ts'
@@ -32,7 +33,7 @@ export function useProjectMachines(api: LayerfsApi) {
   return read
 }
 
-export interface ProjectSession {
+export interface ProjectSession extends HarnessDisplayFields {
   sessionId: string, title: string | null, local: boolean, updatedAt: number
   /** `sessions.list`: a binding's state (`bound`, `closed`, `failed`), else `pending`, `local` or `stored` (only in the Store). */
   state?: string

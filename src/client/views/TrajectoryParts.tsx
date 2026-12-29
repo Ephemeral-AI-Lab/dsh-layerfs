@@ -9,6 +9,8 @@ import { compactNumber, durationParts, olderRecords, opCommand, totalRecords } f
 import css from './trajectory.module.css'
 import { clockTime } from '../ui/locale-sync.ts'
 import { OpProject, opProject, ProjectMarksContext } from './project-marks.tsx'
+import { HarnessCallContext } from '../ui/HarnessBrand.tsx'
+import type { HarnessBrandContext } from '../../shared/harness-brand.ts'
 
 /** Opens a saved version (in History); `project` is the call's project when the session's list names it. */
 export type OpenVersion = ((v: TraceVersion, project?: string | null) => void) | undefined
@@ -88,8 +90,15 @@ export function opOutcome(t: Translate, op: TraceOp): string {
   return op.kind ?? ''
 }
 
-/** One LayerFS call on one line: the CLI words, its outcome and versions. */
-export function OpLine({ op, t, onOpen: open, className }: { op: TraceOp, t: Translate, onOpen: OpenVersion, className?: string }): ReactNode {
+/** One LayerFS call on one line: the CLI words, its outcome, Harness attribution and versions. */
+export function OpLine({ op, t, onOpen: open, className, brand }: {
+  op: TraceOp
+  t: Translate
+  onOpen: OpenVersion
+  className?: string
+  /** Structured attribution from `harnessBrandOfTraceOp`; absent only in isolated renders. */
+  brand?: HarnessBrandContext | undefined
+}): ReactNode {
   const marks = useContext(ProjectMarksContext)
   const project = marks ? opProject(op, marks.list) : null
   const onOpen: OpenVersion = open && project ? (v) => open(v, project) : open
@@ -101,6 +110,7 @@ export function OpLine({ op, t, onOpen: open, className }: { op: TraceOp, t: Tra
       <span className={css.command} title={command}>{command}</span>
       {outcome ? <span className={clsx(css.outcome, (op.outcome !== 'success' || (op.exit ?? 0) !== 0) && css.refused)}>{outcome}</span> : null}
       <Versions versions={op.versions} t={t} onOpen={onOpen} />
+      {brand ? <HarnessCallContext brand={brand} t={t} compact showCommit={false} className={css.opHarness} /> : null}
     </span>
   )
 }

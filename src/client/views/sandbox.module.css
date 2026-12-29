@@ -404,3 +404,5 @@
 
 /* nothing mounted: the title and its button where the Workspace would show */
 .paneNone { align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+
+.brandBar { padding: 0 0 8px; }

@@ -12,6 +12,7 @@ import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { operationOf, writesCall, type CallLine, type CallOutput } from '../../shared/logs.ts'
+import { HARNESS_BRAND_METADATA, brandMetadataOf, type HarnessBrandMetadata } from '../../shared/harness-meta.ts'
 import { makeReceipt, renderCall, savedFields } from './call-words.ts'
 import { RAW_DIR } from './call-output.ts'
 import { displayKind, RECEIPT_META_FIELD, receiptAggregateLines, versionEffect, type ReceiptMeta } from '../../shared/trajectory.ts'
@@ -49,6 +50,8 @@ export interface Invocation {
   imported?: true
   /** The Workspace handle LayerFS resolved for the call (a `workspace mount` names the one it made). */
   workspace?: string
+  /** Structured DeepSeek Harness brand metadata for this invocation. */
+  brand?: HarnessBrandMetadata
 }
 export interface TraceIdentity {
   origin: 'tool' | 'host'; sessionId: string; project: string; turn?: number; toolCallId?: string
@@ -117,11 +120,12 @@ export function lineVersions(line: Pick<CallLine, 'argv' | 'kind' | 'commit' | '
   return []
 }
 
-const portable = (identity: TraceIdentity, id: string, project: string): Pick<Invocation, 'id' | 'origin' | 'sessionId' | 'project' | 'turn' | 'toolCallId' | 'caller'> => ({
+const portable = (identity: TraceIdentity, id: string, project: string): Pick<Invocation, 'id' | 'origin' | 'sessionId' | 'project' | 'turn' | 'toolCallId' | 'caller' | 'brand'> => ({
   id, origin: identity.origin === 'tool' ? 'tool' : 'host', sessionId: identity.sessionId, project,
   ...(Number.isInteger(identity.turn) ? { turn: identity.turn } : {}),
   ...(typeof identity.toolCallId === 'string' ? { toolCallId: identity.toolCallId } : {}),
   ...(typeof identity.caller === 'string' ? { caller: identity.caller } : { caller: callerFor(identity) }),
+  brand: HARNESS_BRAND_METADATA,
 })
 
 /** Receipt argv bounds: words kept, and the JSON size past which long words are cut to 40 characters. */
@@ -484,10 +488,17 @@ export function mergeInvocations(local: unknown, incoming: unknown): any[] {
   const out: any[] = Array.isArray(local) ? local.filter((row) => row && typeof row === 'object') : []
   const index = new Map<string, number>()
   out.forEach((row, at) => { if (typeof row.id === 'string') index.set(row.id, at) })
+  const canonicalBrand = (row: any): any => {
+    if (!row || typeof row !== 'object' || !('brand' in row)) return row
+    const { brand: raw, ...rest } = row
+    const brand = brandMetadataOf(raw)
+    return brand ? { ...rest, brand } : rest
+  }
   for (const row of Array.isArray(incoming) ? incoming : []) {
     if (!row || typeof row !== 'object' || typeof row.id !== 'string') continue
+    const next = canonicalBrand(row)
     const at = index.get(row.id)
-    if (at === undefined) { index.set(row.id, out.length); out.push({ ...row, imported: true }) } else out[at] = { ...out[at], ...row }
+    if (at === undefined) { index.set(row.id, out.length); out.push({ ...next, imported: true }) } else out[at] = { ...out[at], ...next }
   }
   return out
 }

@@ -1100,6 +1100,55 @@
 .checkpointActions:has([data-checkpoint-entry]) .checkpointEntry { flex-basis: 100%; }
 .confirmText { margin: 0; font-size: 14px; line-height: 20px; }
 
+/* DeepSeek Harness attribution in the trajectory's header, rows and inspector. */
+.harnessBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 16px 0;
+}
+
+.harnessState {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-bottom: 8px;
+}
+
+.opHarness {
+  flex-basis: 100%;
+}
+
+.opHarnessDetail {
+  margin-top: 2px;
+}
+
+.inspectorHarness {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 16px;
+  border-bottom: 0.5px solid var(--dsw-alias-border-l2);
+}
+
+.recordHarness {
+  padding: 8px 16px 0;
+}
+
+.rowHarness {
+  display: flex;
+  margin-top: 2px;
+}
+
+.checkpointHarness {
+  padding: 0 0 8px;
+}
+
 .axis { grid-column: 2; display: flex; position: relative; justify-content: space-between; margin: 0; padding: 0 16px 8px 0; font-size: 12px; line-height: 16px; font-variant-numeric: tabular-nums; color: var(--dsw-alias-label-tertiary); }
 .axis span:nth-child(2) { position: absolute; left: calc((100% - 16px) / 2); transform: translateX(-50%); }
 .track { background-image: linear-gradient(to right, var(--dsw-alias-border-l2) 0.5px, transparent 0.5px); background-size: 50% 100%; background-position: 0 0; border-right: 0.5px solid var(--dsw-alias-border-l1); }

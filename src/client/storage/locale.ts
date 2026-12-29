@@ -1,11 +1,13 @@
 /** Storage page copy (namespace `layerfsStorage`), with the shared file views' dictionary. */
 import { filesEn, filesZh } from '../files/locale.ts'
 import { SESSION_FAILURE_EN, SESSION_FAILURE_ZH } from '../projects/session-failure.ts'
+import { harnessBrandEn, harnessBrandZh } from '../ui/harness-brand-locale.ts'
 
 export const NS = 'layerfsStorage'
 
 const en = {
   ...SESSION_FAILURE_EN,
+  ...harnessBrandEn,
   panel: 'LayerFS',
   title: 'Home',
   refresh: 'Refresh',
@@ -1274,6 +1276,7 @@ const en = {
 
 const zh: typeof en = {
   ...SESSION_FAILURE_ZH,
+  ...harnessBrandZh,
   panel: 'LayerFS',
   title: '主页',
   refresh: '刷新',

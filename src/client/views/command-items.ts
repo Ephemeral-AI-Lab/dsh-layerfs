@@ -10,7 +10,7 @@
  * and the Workspace terminal (machines/TerminalPane.tsx) draw them.
  */
 import { useEffect, useMemo, useState } from 'react'
-import { parseDshCaller, receiptOfTag, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
+import { parseDshCaller, receiptOfTag, type CallLabel, type LabeledLine, type LogsOutputAnswer } from '../../shared/logs.ts'
 import type { TrajectoryAnswer, TrajectoryDetail } from '../../shared/trajectory.ts'
 import type { LayerfsApi } from '../api.ts'
 import { execWords, sanitizeCommand, targetsOf, toolResult, type MapEvent } from './model.ts'
@@ -41,6 +41,18 @@ export interface AgentCommand {
   sandbox: string | null
   /** Its tool call is still being read. */
   loading: boolean
+  /** The Host's structured session label, when the log carried one. */
+  dsh?: CallLabel
+  /** The caller LayerFS recorded, when known. */
+  caller?: string
+  /** The call came from an imported receipt. */
+  source?: 'receipt'
+  /** The call's log tag. */
+  tag?: string
+  /** The call is of the write class. */
+  writes?: boolean
+  /** The call's outcome (`ok`, a refusal code). */
+  outcome?: string
 }
 
 interface ToolRef { sessionId: string, seq: number, name: string, summary?: string, result?: string, isError?: boolean }
@@ -142,6 +154,12 @@ export function useAgentCommands(api: LayerfsApi, all: readonly MapEvent[], wsNa
       ...(exit == null && failed ? { signal: failed.outcome } : {}),
       sandbox: parsed.sandbox,
       loading: !!entry.tool && detail === undefined && !entry.tool.result,
+      ...(first.dsh ? { dsh: first.dsh } : {}),
+      ...(first.caller ? { caller: first.caller } : {}),
+      ...(first.source === 'receipt' ? { source: 'receipt' as const } : {}),
+      ...(first.tag ? { tag: first.tag } : {}),
+      ...(first.writes === true ? { writes: true } : {}),
+      outcome: first.outcome,
     }
   }), [entries, details, outputs, wsName])
 }
@@ -166,5 +184,6 @@ export function workspaceExecs(lines: readonly LabeledLine[], ws: string, since?
     .map((l, i) => ({
       id: `${l.at}:${l.tag ?? ''}:${i}`, agent: agentOfLine(l), method: 'workspace.exec', outcome: l.outcome, at: l.at, ms: l.ms, start: 0, end: 0,
       argv: [...l.argv], ws, execWs: ws, ...(l.caller ? { caller: l.caller } : {}), ...(l.tag ? { tag: l.tag } : {}), ...(l.output ? { output: true } : {}),
+      ...(l.dsh ? { dsh: l.dsh } : {}), ...(l.source === 'receipt' ? { source: 'receipt' as const } : {}), ...(l.writes === true ? { writes: true } : {}),
     }))
 }

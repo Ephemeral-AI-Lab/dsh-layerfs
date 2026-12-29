@@ -21,6 +21,7 @@ import { MountForProjectDialog } from '../machines/MountForProject.tsx'
 import { DeleteSandboxDialog } from '../machines/DeleteSandbox.tsx'
 import { useStartDoctor } from '../doctor/Doctor.tsx'
 import { LinkButton, MoreMenu } from '../ui/index.tsx'
+import { BrandLine } from '../ui/HarnessBrand.tsx'
 import { PaneShareContext, WorkspacePane } from '../machines/WorkspacePane.tsx'
 import { useFillHeight } from '../machines/SandboxTerminals.tsx'
 import { overlayCount, overlayDirty, type MachinesView, type WorkspaceInfo, type WorkspaceStatus } from '../machines/model.ts'
@@ -607,6 +608,7 @@ export function MountsView({ api, t, project, mounts, events, agentName, mine, b
     <PaneShareContext.Provider value={share}>
     <div className={pageClass} data-mounts={project}>
       {crumbs}
+      {mine ? <div className={css.brandBar}><BrandLine t={t} /></div> : null}
       {note ? <p className={css.note}>{note}</p> : null}
         <div className={css.ide} ref={fill.ref} style={fill.height ? { ['--ide-fill' as string]: `${fill.height}px` } : undefined}>
           <nav className={css.side} aria-label={t('tabSandbox')}>

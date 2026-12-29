@@ -20,6 +20,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { mkdirSync, watch, type FSWatcher } from 'node:fs'
 import { join } from 'node:path'
 import { callerMatches, LOGS_EVENT, parseDshCaller, receiptOfTag, stepOfTag, writesCall, type CallLabel, type CallLine, type LabeledLine, type LogsListArgs, type LogsListAnswer, type LogsOutputAnswer, type LogsProjectAnswer } from '../../shared/logs.ts'
+import { brandMetadataOf } from '../../shared/harness-meta.ts'
 import { compactRaw, hasOutput, RAW_DIR, RAW_SETTLE_MS, readOutput, validOutputTag } from '../layerfs/call-output.ts'
 
 /** Finished raw outputs are compacted into records at most this often. */
@@ -96,6 +97,7 @@ export async function label(ctx: Context, lines: readonly CallLine[], outputs?: 
       const receipt = f.invocations.find((i) => i?.id === receiptId)
       const checkpoint = f.checkpoints.find((c) => c.receipt === receiptId)
       const turn = Number.isInteger(receipt?.turn) ? receipt.turn : checkpoint?.turn
+      const brand = brandMetadataOf(receipt?.brand)
       const dsh: CallLabel = {
         sessionId: owner.sessionId, match: 'tag',
         ...(f.title ? { title: f.title } : {}),
@@ -103,6 +105,7 @@ export async function label(ctx: Context, lines: readonly CallLine[], outputs?: 
         ...(Number.isInteger(turn) ? { turn } : {}),
         ...(typeof receipt?.toolCallId === 'string' ? { toolCallId: receipt.toolCallId } : stepOfTag(line.tag) && !stepOfTag(line.tag)!.startsWith('host.') ? { toolCallId: stepOfTag(line.tag)! } : {}),
         ...(checkpoint ? { checkpoint: checkpointLabel(checkpoint, !!checkpoint.commit && checkpoint.changed > 0) } : {}),
+        ...(brand ? { brand } : {}),
       }
       out.push({ ...line, dsh, ...stored(line) })
       continue

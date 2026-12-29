@@ -18,6 +18,7 @@ import { bytes } from '../files/format.ts'
 import type { Translate } from '../files/types.ts'
 import { useQuery } from '../files/use-query.ts'
 import { MoreMenu } from '../ui/index.tsx'
+import { BrandLine } from '../ui/HarnessBrand.tsx'
 import { TabBar, useTabEnter } from '../ui/TabBar.tsx'
 import type { StorageDialog } from './dialogs.tsx'
 import type { StorageT } from './locale.ts'
@@ -144,6 +145,7 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
         tabs={tabs.map((x) => ({ key: x.value, label: x.label, id: `${ids}-${x.value}`, controls: `${ids}-${x.value}-panel` }))}
         actions={(
           <>
+            <span className={css.harnessBrand}><BrandLine t={tt} /></span>
             <span className={css.projectMeta} data-project-meta>
               <button type="button" className={css.projectMetaStore} onClick={() => onOpenStore(storeName)} title={t('openStore', { name: storeName })}>{store ? <StoreGlyph kind={store.kind} size={14} /> : null}{storeName}</button>
               {/* the project's Size and Commits as Home and the Store page show them: its stored bytes, every Commit */}
@@ -185,4 +187,3 @@ export function ProjectPage({ refreshKey = 0, api, t, project, onDialog, onRemov
     </AuthorNames>
   )
 }
-
